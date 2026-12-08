@@ -174,13 +174,19 @@
             <p class="text-xs text-slate-500 mt-0.5">Eşinizle belirlediğiniz nakit ve gram altın hedeflerini buradan birlikte takip edin</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="fetchLiveRates(true)" id="liveRatesPill" title="Canlı kurları yenile" class="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 border border-slate-200 text-[11px] text-slate-600 flex items-center gap-1.5 transition cursor-pointer">
+              <span id="rateStatusDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="liveRatesText">Kurlar yükleniyor...</span>
+            </button>
             <div class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-100 text-xs">
-              <span class="text-slate-500">Toplam Nakit Birikim:</span>
+              <span class="text-slate-500">Nakit Birikim:</span>
               <strong id="totalCashSavedBadge" class="text-emerald-700 ml-1">₺0,00</strong>
+              <span id="totalCashUsdEquiv" class="text-emerald-600/90 font-semibold ml-1 text-[11px]">(≈ $0,00)</span>
             </div>
             <div class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs">
-              <span class="text-slate-500">Toplam Altın Birikim:</span>
+              <span class="text-slate-500">Altın Birikim:</span>
               <strong id="totalGoldSavedBadge" class="text-amber-700 ml-1">0,00 gr</strong>
+              <span id="totalGoldTlEquiv" class="text-amber-700/90 font-semibold ml-1 text-[11px]">(≈ ₺0,00)</span>
             </div>
             <button type="button" onclick="openGoalModal()" class="px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition cursor-pointer">
               + Hedef Ekle
@@ -238,13 +244,22 @@
               <h2 class="text-base font-bold text-slate-900">Ortak Hesap Hareketleri</h2>
               <p class="text-xs text-slate-500">Kimin ne zaman eklediği otomatik olarak kaydedilir</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-[11px] font-semibold text-indigo-700">
+                💳 Kart Harcaması: <strong id="ccMonthTotal">₺0,00</strong>
+              </span>
+              <select id="filterPayment" onchange="renderAll()" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none">
+                <option value="all">Tüm Ödemeler</option>
+                <option value="card">💳 Kredi Kartı</option>
+                <option value="cash">💵 Nakit</option>
+                <option value="debit">🏦 Banka / EFT</option>
+              </select>
               <select id="filterType" onchange="renderAll()" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none">
                 <option value="all">Tümü</option>
                 <option value="income">Sadece Gelirler</option>
                 <option value="expense">Sadece Giderler</option>
               </select>
-              <input type="text" id="searchInput" oninput="renderAll()" placeholder="Açıklama veya kişi ara..." class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none w-40 sm:w-48" />
+              <input type="text" id="searchInput" oninput="renderAll()" placeholder="Açıklama veya kişi ara..." class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none w-36 sm:w-44" />
             </div>
           </div>
 
@@ -464,6 +479,7 @@
     };
 
     const EXPENSE_CATEGORIES = [
+      { name: 'Kredi Kartı', color: '#e11d48' },
       { name: 'Konut & Kira', color: '#4f46e5' },
       { name: 'Market & Gıda', color: '#10b981' },
       { name: 'Faturalar & Abonelik', color: '#f59e0b' },
@@ -484,6 +500,7 @@
     ];
 
     const DEFAULT_BUDGETS = {
+      'Kredi Kartı': 20000,
       'Konut & Kira': 25000,
       'Market & Gıda': 12000,
       'Faturalar & Abonelik': 4500,
@@ -507,6 +524,12 @@
     let transactions = [];
     let goals = [];
     let budgets = { ...DEFAULT_BUDGETS };
+    let liveRates = {
+      usdPerTry: null,   // 1 TRY kaç USD
+      tryPerUsd: null,   // 1 USD kaç TRY
+      tryPerGramGold: null, // 1 Gram Has Altın kaç TRY
+      updatedAt: null
+    };
     let householdMembers = [];
     let categoryChartInstance = null;
     let trendChartInstance = null;
@@ -757,7 +780,8 @@
         localStorage.setItem('evbutce_firebase_config', JSON.stringify(parsed));
         closeConfigModal();
         document.getElementById('firebaseWarning').classList.add('hidden');
-        initFirebase();
+        fetchLiveRates();
+    initFirebase();
         alert('Firebase ayarları kaydedildi!');
       } catch (e) {
         alert('Geçersiz yapılandırma formatı: ' + e.message);
@@ -916,6 +940,71 @@
       await db.collection('households').doc(currentHouseholdId).collection('goals').doc(id).delete();
     }
 
+    function formatUsd(val) {
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val || 0);
+    }
+
+    async function fetchLiveRates(manual = false) {
+      const dot = document.getElementById('rateStatusDot');
+      const txt = document.getElementById('liveRatesText');
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      if (manual && txt) txt.textContent = 'Güncelleniyor...';
+
+      const endpoints = [
+        'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/try.json',
+        'https://latest.currency-api.pages.dev/v1/currencies/try.json'
+      ];
+
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (data && data.try && data.try.usd && data.try.xau) {
+            const usdPerTry = Number(data.try.usd);
+            const xauPerTry = Number(data.try.xau); // 1 TRY = kaç ons altın
+            const TROY_OZ_TO_GRAM = 31.1034768;
+            liveRates = {
+              usdPerTry,
+              tryPerUsd: 1 / usdPerTry,
+              tryPerGramGold: 1 / (xauPerTry * TROY_OZ_TO_GRAM),
+              updatedAt: new Date()
+            };
+            localStorage.setItem('evbutce_cached_rates', JSON.stringify(liveRates));
+            updateRatesBadge();
+            renderGoals();
+            return;
+          }
+        } catch (err) {
+          console.warn('Kur kaynağından veri alınamadı:', url, err);
+        }
+      }
+
+      // Ağ hatası olursa son önbelleği kullan
+      try {
+        const cached = JSON.parse(localStorage.getItem('evbutce_cached_rates') || 'null');
+        if (cached && cached.usdPerTry && cached.tryPerGramGold) {
+          liveRates = cached;
+          updateRatesBadge(true);
+          renderGoals();
+          return;
+        }
+      } catch {}
+
+      if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500';
+      if (txt) txt.textContent = 'Kur alınamadı (Yenile)';
+    }
+
+    function updateRatesBadge(fromCache = false) {
+      const dot = document.getElementById('rateStatusDot');
+      const txt = document.getElementById('liveRatesText');
+      if (!liveRates.tryPerUsd || !liveRates.tryPerGramGold) return;
+      if (dot) dot.className = fromCache ? 'w-2 h-2 rounded-full bg-amber-500' : 'w-2 h-2 rounded-full bg-emerald-500';
+      const usdStr = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(liveRates.tryPerUsd);
+      const grStr = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(liveRates.tryPerGramGold);
+      if (txt) txt.textContent = `1$ = ₺${usdStr} • Gr = ₺${grStr}`;
+    }
+
     function renderGoals() {
       const grid = document.getElementById('goalsGrid');
       const emptyMsg = document.getElementById('emptyGoalsMsg');
@@ -925,6 +1014,21 @@
 
       document.getElementById('totalCashSavedBadge').textContent = formatCurrency(totalCash);
       document.getElementById('totalGoldSavedBadge').textContent = formatGold(totalGold);
+
+      const cashUsdEl = document.getElementById('totalCashUsdEquiv');
+      const goldTlEl = document.getElementById('totalGoldTlEquiv');
+
+      if (liveRates.usdPerTry) {
+        cashUsdEl.textContent = `(≈ ${formatUsd(totalCash * liveRates.usdPerTry)})`;
+      } else {
+        cashUsdEl.textContent = '';
+      }
+
+      if (liveRates.tryPerGramGold) {
+        goldTlEl.textContent = `(≈ ${formatCurrency(totalGold * liveRates.tryPerGramGold)})`;
+      } else {
+        goldTlEl.textContent = '';
+      }
 
       if (goals.length === 0) {
         grid.innerHTML = '';
@@ -952,6 +1056,13 @@
         const tgtFmt = isGold ? formatGold(tgt) : formatCurrency(tgt);
         const remFmt = isGold ? formatGold(rem) : formatCurrency(rem);
 
+        let liveEquivHtml = '';
+        if (isGold && liveRates.tryPerGramGold) {
+          liveEquivHtml = `<div class="text-xs font-semibold text-amber-700/85 mt-0.5">≈ ${formatCurrency(cur * liveRates.tryPerGramGold)} <span class="text-[10px] font-normal text-slate-400">(Hedef: ${formatCurrency(tgt * liveRates.tryPerGramGold)})</span></div>`;
+        } else if (!isGold && liveRates.usdPerTry) {
+          liveEquivHtml = `<div class="text-xs font-semibold text-emerald-700/85 mt-0.5">≈ ${formatUsd(cur * liveRates.usdPerTry)} <span class="text-[10px] font-normal text-slate-400">(Hedef: ${formatUsd(tgt * liveRates.usdPerTry)})</span></div>`;
+        }
+
         const deadlineHtml = g.deadline
           ? `<span class="text-[11px] text-slate-400">Hedef: ${new Date(g.deadline).toLocaleDateString('tr-TR', { month: 'short', year: 'numeric' })}</span>`
           : '';
@@ -976,6 +1087,7 @@
                 <span class="text-lg font-bold ${isGold ? 'text-amber-700' : 'text-emerald-700'}">${curFmt}</span>
                 <span class="text-xs font-medium text-slate-500">/ ${tgtFmt}</span>
               </div>
+              ${liveEquivHtml}
 
               <div class="mt-2 w-full bg-slate-200/70 rounded-full h-2 overflow-hidden">
                 <div class="${barClass} h-2 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
@@ -1010,6 +1122,7 @@
       const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
       const item = {
         type: document.getElementById('txType').value,
+        paymentMethod: document.getElementById('txPaymentMethod').value || 'card',
         amount: parseFloat(document.getElementById('txAmount').value),
         category: document.getElementById('txCategory').value,
         date: document.getElementById('txDate').value,
@@ -1079,12 +1192,40 @@
       return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(val || 0);
     }
 
+    function setPaymentMethod(method) {
+      const val = method || 'card';
+      document.getElementById('txPaymentMethod').value = val;
+      const map = {
+        card: { id: 'payCardBtn', active: 'border-indigo-300 bg-indigo-50 text-indigo-700' },
+        cash: { id: 'payCashBtn', active: 'border-emerald-300 bg-emerald-50 text-emerald-700' },
+        debit: { id: 'payDebitBtn', active: 'border-sky-300 bg-sky-50 text-sky-700' }
+      };
+      Object.entries(map).forEach(([k, cfg]) => {
+        const btn = document.getElementById(cfg.id);
+        btn.className = k === val
+          ? `py-2 px-2 text-xs font-semibold rounded-xl border ${cfg.active} transition cursor-pointer`
+          : 'py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-600 transition cursor-pointer';
+      });
+    }
+
+    function getPaymentBadge(method) {
+      const m = method || 'card';
+      if (m === 'card') {
+        return '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">💳 Kredi Kartı</span>';
+      }
+      if (m === 'debit') {
+        return '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-100">🏦 Banka/EFT</span>';
+      }
+      return '<span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">💵 Nakit</span>';
+    }
+
     function openTxModal(editTx = null) {
       document.getElementById('txModal').classList.remove('hidden');
       if (editTx) {
         document.getElementById('txModalTitle').textContent = 'Kaydı Düzenle';
         document.getElementById('txId').value = editTx.id;
         setTxType(editTx.type);
+        setPaymentMethod(editTx.paymentMethod || 'card');
         document.getElementById('txAmount').value = editTx.amount;
         document.getElementById('txCategory').value = editTx.category;
         document.getElementById('txDate').value = editTx.date;
@@ -1094,6 +1235,7 @@
         document.getElementById('txForm').reset();
         document.getElementById('txId').value = '';
         setTxType('expense');
+        setPaymentMethod('card');
         const defaultDay = String(today.getDate()).padStart(2, '0');
         document.getElementById('txDate').value = `${monthPicker.value}-${defaultDay}`;
       }
@@ -1309,7 +1451,9 @@
     function renderBudgetLimits(monthTx) {
       const container = document.getElementById('budgetProgressList');
       container.innerHTML = EXPENSE_CATEGORIES.map(cat => {
-        const spent = monthTx.filter(t => t.type === 'expense' && t.category === cat.name).reduce((s, t) => s + Number(t.amount || 0), 0);
+        const catExpenses = monthTx.filter(t => t.type === 'expense' && t.category === cat.name);
+        const spent = catExpenses.reduce((s, t) => s + Number(t.amount || 0), 0);
+        const ccSpent = catExpenses.filter(t => (t.paymentMethod || 'card') === 'card').reduce((s, t) => s + Number(t.amount || 0), 0);
         const limit = budgets[cat.name] || 0;
         const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
         let barColor = 'bg-emerald-500', badge = '';
@@ -1330,6 +1474,7 @@
               </div>
               <span class="text-slate-600 font-medium">${formatCurrency(spent)} / <span class="text-slate-400">${formatCurrency(limit)}</span></span>
             </div>
+            ${ccSpent > 0 ? `<div class="text-[10px] text-indigo-600 font-medium mb-1">💳 Kart: ${formatCurrency(ccSpent)}</div>` : ''}
             <div class="w-full bg-slate-200/70 rounded-full h-1.5 overflow-hidden">
               <div class="${barColor} h-1.5 rounded-full transition-all duration-300" style="width: ${Math.min(100, pct)}%"></div>
             </div>
@@ -1340,9 +1485,18 @@
 
     function renderTable(monthTx) {
       const filterType = document.getElementById('filterType').value;
+      const filterPayment = document.getElementById('filterPayment').value;
       const query = document.getElementById('searchInput').value.toLowerCase().trim();
+
+      const ccTotal = monthTx
+        .filter(t => t.type === 'expense' && (t.paymentMethod || 'card') === 'card')
+        .reduce((s, t) => s + Number(t.amount || 0), 0);
+      const ccTotalEl = document.getElementById('ccMonthTotal');
+      if (ccTotalEl) ccTotalEl.textContent = formatCurrency(ccTotal);
+
       const filtered = monthTx
         .filter(t => filterType === 'all' || t.type === filterType)
+        .filter(t => filterPayment === 'all' || (t.paymentMethod || 'card') === filterPayment)
         .filter(t => (t.desc || '').toLowerCase().includes(query) || (t.category || '').toLowerCase().includes(query) || (t.addedBy || '').toLowerCase().includes(query))
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
@@ -1365,7 +1519,12 @@
                 ${t.category}
               </span>
             </td>
-            <td class="py-2.5 px-2 text-slate-700 font-medium">${t.desc}</td>
+            <td class="py-2.5 px-2 text-slate-700 font-medium">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span>${t.desc}</span>
+                ${getPaymentBadge(t.paymentMethod)}
+              </div>
+            </td>
             <td class="py-2.5 px-2">
               <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium bg-indigo-50 text-indigo-700">
                 ${t.addedBy || 'Ortak'}
