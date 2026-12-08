@@ -241,9 +241,14 @@
 
         <div class="glass-card p-5 lg:col-span-7 flex flex-col">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 class="text-base font-bold text-slate-900">Ortak Hesap Hareketleri</h2>
-              <p class="text-xs text-slate-500">Kimin ne zaman eklediği otomatik olarak kaydedilir</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <div>
+                <h2 class="text-base font-bold text-slate-900">Ortak Hesap Hareketleri</h2>
+                <p class="text-xs text-slate-500">Kimin ne zaman eklediği otomatik olarak kaydedilir</p>
+              </div>
+              <button type="button" onclick="openCarryMonthModal()" class="px-2.5 py-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition cursor-pointer">
+                → Sonraki Aya Aktar
+              </button>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <span class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-100 text-[11px] font-semibold text-indigo-700">
@@ -362,6 +367,11 @@
           <input type="text" id="txDesc" required placeholder="Örn: Haftalık market alışverişi" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
         </div>
 
+        <label id="txRepeatNextWrap" class="flex items-center gap-2.5 p-2.5 rounded-xl bg-indigo-50/60 border border-indigo-100 cursor-pointer select-none">
+          <input type="checkbox" id="txRepeatNextMonth" class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+          <span class="text-xs font-medium text-indigo-950">Bu kaydı <strong>sonraki aya da</strong> otomatik aktar (Maaş, kira, sabit fatura vb.)</span>
+        </label>
+
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeTxModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
           <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm cursor-pointer">Kaydet</button>
@@ -370,6 +380,40 @@
     </div>
   </div>
 
+
+
+  <!-- SONRAKİ AYA AKTARMA MODALI -->
+  <div id="carryMonthModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">Sonraki Aya Aktar</h3>
+          <p id="carryModalSubtitle" class="text-xs text-slate-500 mt-0.5">Seçili gelir ve giderleri gelecek aya kopyalayın</p>
+        </div>
+        <button type="button" onclick="closeCarryMonthModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <div class="flex items-center justify-between text-xs bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+        <span class="text-slate-600 font-medium">Aktarılacak kalemleri seçin:</span>
+        <div class="flex items-center gap-2">
+          <button type="button" onclick="toggleAllCarryChecks(true)" class="text-indigo-600 font-semibold hover:underline cursor-pointer">Tümünü Seç</button>
+          <span class="text-slate-300">|</span>
+          <button type="button" onclick="toggleAllCarryChecks(false)" class="text-slate-500 hover:underline cursor-pointer">Temizle</button>
+        </div>
+      </div>
+
+      <div id="carryItemsList" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+
+      <div class="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 text-[11px] text-indigo-900">
+        💡 Aktarılan <strong>giderler</strong> tarihi bugünden ileri olacağı için otomatik olarak <strong>Ödemesi Gelecekler</strong> listesine düşer; <strong>gelirler</strong> ise doğrudan sonraki ayın gelirlerine eklenir.
+      </div>
+
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeCarryMonthModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
+        <button type="button" onclick="submitCarryMonth()" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm cursor-pointer">Seçilenleri Aktar</button>
+      </div>
+    </div>
+  </div>
 
   <!-- ÖDEMESİ GELECEK EKLEME / DÜZENLEME MODALI -->
   <div id="upcomingModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
@@ -1217,6 +1261,147 @@
     // =========================================================================
     // GELİR / GİDER İŞLEMLERİ
     // =========================================================================
+    function shiftDateOneMonth(dateStr) {
+      const [y, m, d] = (dateStr || `${monthPicker.value}-01`).split('-').map(Number);
+      const nextMonthFirst = new Date(y, m, 1); // m is 1-based, so Date(y, m, 1) is first day of next month
+      const maxDay = new Date(nextMonthFirst.getFullYear(), nextMonthFirst.getMonth() + 1, 0).getDate();
+      const clampedDay = Math.min(d || 1, maxDay);
+      return `${nextMonthFirst.getFullYear()}-${String(nextMonthFirst.getMonth() + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+    }
+
+    async function pushItemToNextMonth(sourceItem, authorName) {
+      const nextDate = shiftDateOneMonth(sourceItem.date);
+      const todayIso = getTodayIsoStr();
+
+      if (sourceItem.type === 'expense' && nextDate > todayIso) {
+        const upItem = {
+          title: sourceItem.desc,
+          amount: Number(sourceItem.amount || 0),
+          dueDate: nextDate,
+          category: sourceItem.category,
+          paymentMethod: sourceItem.paymentMethod || 'card',
+          addedBy: authorName,
+          updatedAt: new Date().toISOString()
+        };
+        if (isOfflineMode) {
+          upcomingPayments.push({ id: 'up_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...upItem });
+        } else {
+          await db.collection('households').doc(currentHouseholdId).collection('upcoming').add(upItem);
+        }
+        return 'upcoming';
+      } else {
+        const nextTx = {
+          type: sourceItem.type,
+          paymentMethod: sourceItem.paymentMethod || 'card',
+          amount: Number(sourceItem.amount || 0),
+          category: sourceItem.category,
+          date: nextDate,
+          desc: sourceItem.desc,
+          addedBy: authorName,
+          updatedAt: new Date().toISOString()
+        };
+        if (isOfflineMode) {
+          transactions.push({ id: 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...nextTx });
+        } else {
+          await db.collection('households').doc(currentHouseholdId).collection('transactions').add(nextTx);
+        }
+        return 'transaction';
+      }
+    }
+
+    async function carryTxToNextMonth(id) {
+      const tx = transactions.find(t => t.id === id);
+      if (!tx) return;
+      const nextDate = shiftDateOneMonth(tx.date);
+      const targetMonthLabel = new Date(nextDate).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+      if (!confirm(`"${tx.desc}" (${formatCurrency(tx.amount)}) kaydı ${targetMonthLabel} (${nextDate}) için de aktarılsın mı?`)) return;
+
+      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+      const dest = await pushItemToNextMonth(tx, authorName);
+      if (isOfflineMode) {
+        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+        renderAll();
+        renderUpcomingPayments();
+      }
+      alert(dest === 'upcoming'
+        ? `"${tx.desc}" sonraki ay için Ödemesi Gelecekler listesine eklendi.`
+        : `"${tx.desc}" ${targetMonthLabel} ayına aktarıldı.`);
+    }
+
+    function openCarryMonthModal() {
+      const selectedMonth = monthPicker.value;
+      const monthTx = transactions.filter(t => (t.date || '').startsWith(selectedMonth));
+      if (monthTx.length === 0) {
+        alert('Bu ayda aktarılacak gelir veya gider kaydı bulunmuyor.');
+        return;
+      }
+      const nextMonthIso = shiftDateOneMonth(`${selectedMonth}-01`);
+      const nextLabel = new Date(nextMonthIso).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
+      document.getElementById('carryModalSubtitle').textContent = `Seçilen kayıtlar ${nextLabel} dönemine kopyalanacak`;
+
+      const listEl = document.getElementById('carryItemsList');
+      listEl.innerHTML = monthTx.map(t => {
+        const isInc = t.type === 'income';
+        return `
+          <label class="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <input type="checkbox" name="carryTxCheck" value="${t.id}" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-slate-900 truncate">${t.desc}</div>
+                <div class="text-[11px] text-slate-500">${t.category} • ${t.date}</div>
+              </div>
+            </div>
+            <span class="text-xs font-bold whitespace-nowrap ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
+              ${isInc ? '+' : '-'}${formatCurrency(t.amount)}
+            </span>
+          </label>
+        `;
+      }).join('');
+
+      document.getElementById('carryMonthModal').classList.remove('hidden');
+    }
+
+    function closeCarryMonthModal() {
+      document.getElementById('carryMonthModal').classList.add('hidden');
+    }
+
+    function toggleAllCarryChecks(state) {
+      document.querySelectorAll('input[name="carryTxCheck"]').forEach(cb => { cb.checked = state; });
+    }
+
+    async function submitCarryMonth() {
+      const checkedIds = Array.from(document.querySelectorAll('input[name="carryTxCheck"]:checked')).map(cb => cb.value);
+      if (checkedIds.length === 0) {
+        alert('Lütfen en az bir kayıt seçin.');
+        return;
+      }
+      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+      closeCarryMonthModal();
+
+      let upCount = 0;
+      let txCount = 0;
+      for (const id of checkedIds) {
+        const tx = transactions.find(t => t.id === id);
+        if (!tx) continue;
+        const dest = await pushItemToNextMonth(tx, authorName);
+        if (dest === 'upcoming') upCount++;
+        else txCount++;
+      }
+
+      if (isOfflineMode) {
+        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+        renderAll();
+        renderUpcomingPayments();
+      }
+
+      const parts = [];
+      if (txCount > 0) parts.push(`${txCount} gelir/işlem sonraki aya eklendi`);
+      if (upCount > 0) parts.push(`${upCount} gider "Ödemesi Gelecekler" listesine aktarıldı`);
+      alert('Aktarım tamamlandı: ' + parts.join(', ') + '.');
+    }
+
     async function saveTransaction(e) {
       e.preventDefault();
       try {
@@ -1229,6 +1414,7 @@
         const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
         const payEl = document.getElementById('txPaymentMethod');
         const dateVal = document.getElementById('txDate').value || `${monthPicker.value}-01`;
+        const repeatAlsoNext = !id && Boolean(document.getElementById('txRepeatNextMonth')?.checked);
         const item = {
           type: document.getElementById('txType').value || 'expense',
           paymentMethod: payEl ? (payEl.value || 'card') : 'card',
@@ -1257,12 +1443,18 @@
 
           if (isOfflineMode) {
             upcomingPayments.push({ id: 'up_' + Date.now(), ...upItem });
+            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
+            localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
             localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+            renderAll();
             renderUpcomingPayments();
           } else {
             await db.collection('households').doc(currentHouseholdId).collection('upcoming').add(upItem);
+            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
           }
-          alert('Tarihi bugünden ileri bir gider olduğu için otomatik olarak "Ödemesi Gelecekler" listesine eklendi.');
+          alert(repeatAlsoNext
+            ? 'Kayıt bu ayın ve sonraki ayın "Ödemesi Gelecekler" listesine eklendi.'
+            : 'Tarihi bugünden ileri bir gider olduğu için otomatik olarak "Ödemesi Gelecekler" listesine eklendi.');
           return;
         }
 
@@ -1275,9 +1467,12 @@
             if (idx > -1) transactions[idx] = { id, ...item };
           } else {
             transactions.push({ id: 'id_' + Date.now(), ...item });
+            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
           }
           localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+          localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
           renderAll();
+          renderUpcomingPayments();
           return;
         }
 
@@ -1286,6 +1481,7 @@
           await colRef.doc(id).update(item);
         } else {
           await colRef.add(item);
+          if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
         }
       } catch (err) {
         console.error(err);
@@ -1360,6 +1556,8 @@
 
     function openTxModal(editTx = null) {
       document.getElementById('txModal').classList.remove('hidden');
+      const repeatWrap = document.getElementById('txRepeatNextWrap');
+      const repeatCb = document.getElementById('txRepeatNextMonth');
       if (editTx) {
         document.getElementById('txModalTitle').textContent = 'Kaydı Düzenle';
         document.getElementById('txId').value = editTx.id;
@@ -1369,6 +1567,8 @@
         document.getElementById('txCategory').value = editTx.category;
         document.getElementById('txDate').value = editTx.date;
         document.getElementById('txDesc').value = editTx.desc;
+        if (repeatWrap) repeatWrap.classList.add('hidden');
+        if (repeatCb) repeatCb.checked = false;
       } else {
         document.getElementById('txModalTitle').textContent = 'Yeni Kayıt Ekle';
         document.getElementById('txForm').reset();
@@ -1377,6 +1577,8 @@
         setPaymentMethod('card');
         const defaultDay = String(today.getDate()).padStart(2, '0');
         document.getElementById('txDate').value = `${monthPicker.value}-${defaultDay}`;
+        if (repeatWrap) repeatWrap.classList.remove('hidden');
+        if (repeatCb) repeatCb.checked = false;
       }
     }
     function closeTxModal() { document.getElementById('txModal').classList.add('hidden'); }
@@ -1673,8 +1875,9 @@
               ${isInc ? '+' : '-'}${formatCurrency(t.amount)}
             </td>
             <td class="py-2.5 px-2 text-right whitespace-nowrap">
-              <button type="button" onclick='openTxModal(${JSON.stringify(t).replace(/'/g, "&#39;")})' class="text-xs text-slate-400 hover:text-indigo-600 px-1.5 cursor-pointer">Düzenle</button>
-              <button type="button" onclick="deleteTransaction('${t.id}')" class="text-xs text-slate-400 hover:text-rose-600 px-1.5 cursor-pointer">Sil</button>
+              <button type="button" onclick="carryTxToNextMonth('${t.id}')" title="Bu kaydı sonraki aya kopyala" class="text-xs font-medium text-indigo-600 hover:text-indigo-800 bg-indigo-50/70 hover:bg-indigo-100 px-2 py-0.5 rounded-md mr-1 cursor-pointer transition">→ Sonraki Ay</button>
+              <button type="button" onclick='openTxModal(${JSON.stringify(t).replace(/'/g, "&#39;")})' class="text-xs text-slate-400 hover:text-indigo-600 px-1 cursor-pointer">Düzenle</button>
+              <button type="button" onclick="deleteTransaction('${t.id}')" class="text-xs text-slate-400 hover:text-rose-600 px-1 cursor-pointer">Sil</button>
             </td>
           </tr>
         `;
