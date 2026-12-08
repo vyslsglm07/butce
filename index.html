@@ -120,7 +120,8 @@
     </header>
 
     <!-- Ana İçerik -->
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <main class="max-w-7xl 2xl:max-w-[1620px] mx-auto px-4 sm:px-6 lg:px-8 py-6 2xl:grid 2xl:grid-cols-[minmax(0,1280px)_320px] 2xl:gap-6 2xl:items-start">
+      <div class="space-y-6 min-w-0">
 
       <!-- KPI Kartları -->
       <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -283,6 +284,34 @@
           </div>
         </div>
       </section>
+      </div>
+
+      <!-- SAĞ BÖLGE: ÖDEMESİ GELECEK BİLGİLER -->
+      <aside class="mt-6 2xl:mt-0 2xl:sticky 2xl:top-20 glass-card p-5 space-y-4">
+        <div class="flex items-start justify-between gap-2">
+          <div>
+            <div class="flex items-center gap-1.5">
+              <h2 class="text-base font-bold text-slate-900">Ödemesi Gelecekler</h2>
+              <span id="upcomingCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">0</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Yaklaşan fatura, kira ve taksitler</p>
+          </div>
+          <button type="button" onclick="openUpcomingModal()" class="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition cursor-pointer shrink-0">
+            + Ekle
+          </button>
+        </div>
+
+        <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-center justify-between">
+          <span class="text-xs font-medium text-amber-900">Bekleyen Toplam</span>
+          <strong id="upcomingTotalAmount" class="text-sm font-bold text-amber-800">₺0,00</strong>
+        </div>
+
+        <div id="upcomingList" class="space-y-2.5 max-h-[680px] overflow-y-auto pr-1"></div>
+
+        <div id="emptyUpcomingMsg" class="hidden py-8 px-3 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
+          Henüz ödeme planı eklenmemiş. <strong>+ Ekle</strong> ile yaklaşan fatura veya taksitlerinizi buradan takip edebilirsiniz.
+        </div>
+      </aside>
     </main>
   </div>
 
@@ -334,6 +363,56 @@
 
         <div class="flex justify-end gap-2 pt-2">
           <button type="button" onclick="closeTxModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
+          <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm cursor-pointer">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ÖDEMESİ GELECEK EKLEME / DÜZENLEME MODALI -->
+  <div id="upcomingModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="upcomingModalTitle" class="text-lg font-bold text-slate-900">Ödemesi Gelecek Kayıt</h3>
+        <button type="button" onclick="closeUpcomingModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="upcomingForm" onsubmit="saveUpcomingPayment(event)" class="space-y-4">
+        <input type="hidden" id="upId" />
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Ödeme Başlığı</label>
+          <input type="text" id="upTitle" required placeholder="Örn: Doğalgaz Faturası / Ev Kirası / Kart Ekstresi" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tutar (₺)</label>
+            <input type="number" id="upAmount" step="0.01" min="0.01" required placeholder="0.00" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-base font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Son Ödeme Tarihi</label>
+            <input type="date" id="upDueDate" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori</label>
+            <select id="upCategory" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Ödeme Yöntemi</label>
+            <select id="upPaymentMethod" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
+              <option value="debit">🏦 Banka / EFT</option>
+              <option value="card">💳 Kredi Kartı</option>
+              <option value="cash">💵 Nakit</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeUpcomingModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
           <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm cursor-pointer">Kaydet</button>
         </div>
       </form>
@@ -530,9 +609,11 @@
     let unsubscribeTx = null;
     let unsubscribeHousehold = null;
     let unsubscribeGoals = null;
+    let unsubscribeUpcoming = null;
 
     let transactions = [];
     let goals = [];
+    let upcomingPayments = [];
     let budgets = { ...DEFAULT_BUDGETS };
     let liveRates = {
       usdPerTry: null,   // 1 TRY kaç USD
@@ -656,6 +737,7 @@
       if (unsubscribeTx) unsubscribeTx();
       if (unsubscribeHousehold) unsubscribeHousehold();
       if (unsubscribeGoals) unsubscribeGoals();
+      if (unsubscribeUpcoming) unsubscribeUpcoming();
 
       document.getElementById('myHouseholdCode').textContent = currentHouseholdId;
       document.getElementById('householdSubtitle').textContent = `Ortak Hane Kodu: ${currentHouseholdId}`;
@@ -680,6 +762,12 @@
         .onSnapshot((snapshot) => {
           goals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
           renderGoals();
+        });
+
+      unsubscribeUpcoming = db.collection('households').doc(currentHouseholdId).collection('upcoming')
+        .onSnapshot((snapshot) => {
+          upcomingPayments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+          renderUpcomingPayments();
         });
     }
 
@@ -741,12 +829,14 @@
       currentHouseholdId = 'YEREL-DEMO';
       transactions = JSON.parse(localStorage.getItem('evbutce_offline_tx') || '[]');
       goals = JSON.parse(localStorage.getItem('evbutce_offline_goals') || '[]');
+      upcomingPayments = JSON.parse(localStorage.getItem('evbutce_offline_upcoming') || '[]');
       budgets = JSON.parse(localStorage.getItem('evbutce_offline_budgets') || JSON.stringify(DEFAULT_BUDGETS));
       document.getElementById('syncBadge').innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Yerel Mod';
       document.getElementById('syncBadge').className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
       showAppScreen();
       renderAll();
       renderGoals();
+      renderUpcomingPayments();
     }
 
     function showAppScreen() {
@@ -791,7 +881,185 @@
         closeConfigModal();
         document.getElementById('firebaseWarning').classList.add('hidden');
         fetchLiveRates();
-    initFirebase();
+
+    // =========================================================================
+    // ÖDEMESİ GELECEK BİLGİLER İŞLEMLERİ
+    // =========================================================================
+    function populateUpcomingCategories(selectedCat = null) {
+      const sel = document.getElementById('upCategory');
+      sel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+      if (selectedCat) sel.value = selectedCat;
+    }
+
+    function openUpcomingModal(editItem = null) {
+      populateUpcomingCategories(editItem ? editItem.category : 'Faturalar & Abonelik');
+      document.getElementById('upcomingModal').classList.remove('hidden');
+      if (editItem) {
+        document.getElementById('upcomingModalTitle').textContent = 'Gelecek Ödemeyi Düzenle';
+        document.getElementById('upId').value = editItem.id;
+        document.getElementById('upTitle').value = editItem.title;
+        document.getElementById('upAmount').value = editItem.amount;
+        document.getElementById('upDueDate').value = editItem.dueDate || `${monthPicker.value}-15`;
+        document.getElementById('upPaymentMethod').value = editItem.paymentMethod || 'debit';
+      } else {
+        document.getElementById('upcomingModalTitle').textContent = 'Yeni Gelecek Ödeme';
+        document.getElementById('upcomingForm').reset();
+        document.getElementById('upId').value = '';
+        populateUpcomingCategories('Faturalar & Abonelik');
+        document.getElementById('upDueDate').value = `${monthPicker.value}-20`;
+        document.getElementById('upPaymentMethod').value = 'debit';
+      }
+    }
+
+    function closeUpcomingModal() {
+      document.getElementById('upcomingModal').classList.add('hidden');
+    }
+
+    async function saveUpcomingPayment(e) {
+      e.preventDefault();
+      try {
+        const id = document.getElementById('upId').value;
+        const amountVal = parseFloat(document.getElementById('upAmount').value);
+        if (isNaN(amountVal) || amountVal <= 0) {
+          alert('Lütfen geçerli bir tutar girin.');
+          return;
+        }
+        const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+        const dueDateVal = document.getElementById('upDueDate').value || `${monthPicker.value}-15`;
+        const item = {
+          title: document.getElementById('upTitle').value.trim(),
+          amount: amountVal,
+          dueDate: dueDateVal,
+          category: document.getElementById('upCategory').value,
+          paymentMethod: document.getElementById('upPaymentMethod').value || 'debit',
+          addedBy: authorName,
+          updatedAt: new Date().toISOString()
+        };
+
+        closeUpcomingModal();
+
+        if (isOfflineMode) {
+          if (id) {
+            const idx = upcomingPayments.findIndex(u => u.id === id);
+            if (idx > -1) upcomingPayments[idx] = { id, ...item };
+          } else {
+            upcomingPayments.push({ id: 'up_' + Date.now(), ...item });
+          }
+          localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+          renderUpcomingPayments();
+          return;
+        }
+
+        const colRef = db.collection('households').doc(currentHouseholdId).collection('upcoming');
+        if (id) {
+          await colRef.doc(id).update(item);
+        } else {
+          await colRef.add(item);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Gelecek ödeme kaydedilirken hata oluştu: ' + (err.message || err));
+      }
+    }
+
+    async function markUpcomingPaid(id) {
+      const up = upcomingPayments.find(x => x.id === id);
+      if (!up) return;
+      if (!confirm(`"${up.title}" (${formatCurrency(up.amount)}) ödemesini gider olarak işleyip listeden kaldırmak istiyor musunuz?`)) return;
+
+      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+      const txDate = up.dueDate || `${monthPicker.value}-${String(today.getDate()).padStart(2, '0')}`;
+      const txItem = {
+        type: 'expense',
+        paymentMethod: up.paymentMethod || 'debit',
+        amount: Number(up.amount || 0),
+        category: up.category || 'Faturalar & Abonelik',
+        date: txDate,
+        desc: up.title,
+        addedBy: authorName,
+        updatedAt: new Date().toISOString()
+      };
+
+      if (isOfflineMode) {
+        transactions.push({ id: 'id_' + Date.now(), ...txItem });
+        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
+        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+        renderAll();
+        renderUpcomingPayments();
+        return;
+      }
+
+      await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txItem);
+      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
+    }
+
+    async function deleteUpcomingPayment(id) {
+      if (!confirm('Bu gelecek ödeme kaydını silmek istediğinize emin misiniz?')) return;
+      if (isOfflineMode) {
+        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
+        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+        renderUpcomingPayments();
+        return;
+      }
+      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
+    }
+
+    function renderUpcomingPayments() {
+      const listEl = document.getElementById('upcomingList');
+      const emptyEl = document.getElementById('emptyUpcomingMsg');
+      const countEl = document.getElementById('upcomingCountBadge');
+      const totalEl = document.getElementById('upcomingTotalAmount');
+      if (!listEl) return;
+
+      const sorted = [...upcomingPayments].sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+      const total = sorted.reduce((s, u) => s + Number(u.amount || 0), 0);
+
+      if (countEl) countEl.textContent = String(sorted.length);
+      if (totalEl) totalEl.textContent = formatCurrency(total);
+
+      if (sorted.length === 0) {
+        listEl.innerHTML = '';
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      if (emptyEl) emptyEl.classList.add('hidden');
+      listEl.innerHTML = sorted.map(u => {
+        const dateStr = u.dueDate
+          ? new Date(u.dueDate).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
+          : '-';
+        return `
+          <div class="p-3 rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white transition space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-semibold text-xs text-slate-900 truncate">${u.title}</div>
+                <div class="flex flex-wrap items-center gap-1 mt-1">
+                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100/80 text-amber-800">📅 ${dateStr}</span>
+                  <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600">${u.category || 'Gider'}</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-bold text-rose-600">${formatCurrency(u.amount)}</div>
+                <div class="text-[10px] text-slate-400">${u.addedBy || 'Ortak'}</div>
+              </div>
+            </div>
+            <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1">
+                <button type="button" onclick='openUpcomingModal(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="text-[11px] text-slate-400 hover:text-indigo-600 px-1 cursor-pointer">Düzenle</button>
+                <button type="button" onclick="deleteUpcomingPayment('${u.id}')" class="text-[11px] text-slate-400 hover:text-rose-600 px-1 cursor-pointer">Sil</button>
+              </div>
+              <button type="button" onclick="markUpcomingPaid('${u.id}')" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer">
+                ✓ Ödendi
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    renderUpcomingPayments();
+        initFirebase();
         alert('Firebase ayarları kaydedildi!');
       } catch (e) {
         alert('Geçersiz yapılandırma formatı: ' + e.message);
