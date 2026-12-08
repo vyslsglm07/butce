@@ -27,7 +27,7 @@
 
       <div id="firebaseWarning" class="hidden text-left bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-800 space-y-2">
         <p class="font-bold">⚠️ Firebase Bağlantısı Henüz Yapılandırılmamış</p>
-        <p>Google ile giriş ve eşinizle ortak bulut senkronizasyonu için ücretsiz Firebase projenizin yapılandırma kodunu girmeniz gerekir.</p>
+        <p>Google ile giriş ve eşinizle ortak bulut senkronizasyonu için Firebase yapılandırmasını kontrol edin.</p>
         <button type="button" onclick="openConfigModal()" class="mt-1 inline-flex items-center px-3 py-1.5 bg-amber-600 text-white font-semibold rounded-lg hover:bg-amber-700 cursor-pointer">
           Firebase Ayarlarını Gir
         </button>
@@ -105,7 +105,7 @@
               <button type="button" onclick="exportCSV()" class="w-full text-left px-4 py-2 hover:bg-slate-50 text-slate-700">Excel (CSV) İndir</button>
               <button type="button" onclick="exportJSON()" class="w-full text-left px-4 py-2 hover:bg-slate-50 text-slate-700">JSON Yedeği İndir</button>
               <label class="w-full block text-left px-4 py-2 hover:bg-slate-50 text-slate-700 cursor-pointer">
-                JSON Yedeği İndir/Yükle
+                JSON Yedeği Yükle
                 <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
               </label>
               <hr class="my-1 border-slate-100">
@@ -340,16 +340,9 @@
         <button type="button" onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
       </div>
       <p class="text-xs text-slate-600 leading-relaxed">
-        Firebase Console üzerinden oluşturduğunuz Web uygulamasının <code class="bg-slate-100 px-1 rounded">firebaseConfig</code> JSON nesnesini aşağıya yapıştırın. Bu ayar tarayıcınıza kaydedilir (isterseniz doğrudan <code class="bg-slate-100 px-1 rounded">index.html</code> içindeki <code class="bg-slate-100 px-1 rounded">DEFAULT_FIREBASE_CONFIG</code> alanına da yazabilirsiniz).
+        Firebase yapılandırma bilgileriniz zaten gömülüdür. Farklı bir proje kullanmak isterseniz yeni <code class="bg-slate-100 px-1 rounded">firebaseConfig</code> JSON nesnesini yapıştırabilirsiniz.
       </p>
-      <textarea id="firebaseConfigInput" rows="7" placeholder='{
-  "apiKey": "AIzaSy...",
-  "authDomain": "projeniz.firebaseapp.com",
-  "projectId": "projeniz",
-  "storageBucket": "projeniz.appspot.com",
-  "messagingSenderId": "123456789",
-  "appId": "1:123456789:web:abcdef"
-}' class="w-full p-3 border border-slate-300 rounded-xl font-mono text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
+      <textarea id="firebaseConfigInput" rows="7" class="w-full p-3 border border-slate-300 rounded-xl font-mono text-xs focus:ring-2 focus:ring-indigo-500 focus:outline-none"></textarea>
       <div class="flex justify-end gap-2">
         <button type="button" onclick="closeConfigModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
         <button type="button" onclick="saveFirebaseConfig()" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl cursor-pointer">Kaydet ve Bağlan</button>
@@ -357,26 +350,24 @@
     </div>
   </div>
 
-  <!-- Firebase Compat SDK (Tek dosya HTML için en kararlı sürüm) -->
+  <!-- Firebase Compat SDK -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
   <script>
     // =========================================================================
-    // İSTERSENİZ FIREBASE BİLGİLERİNİZİ DOĞRUDAN BURAYA YAPIŞTIRABİLİRSİNİZ:
+    // EV-BUTCE-PRO FIREBASE YAPILANDIRMASI (DOĞRUDAN GÖMÜLÜ)
     // =========================================================================
-    const DEFAULT_FIREBASE_CONFIG = null;
-    /* Örnek:
     const DEFAULT_FIREBASE_CONFIG = {
-      apiKey: "AIzaSy...",
-      authDomain: "ev-butce.firebaseapp.com",
-      projectId: "ev-butce",
-      storageBucket: "ev-butce.appspot.com",
-      messagingSenderId: "123456",
-      appId: "1:123456:web:xyz"
+      apiKey: "AIzaSyArt4ekU94CLFbr7J9NQ8AdQ0QG3I6dSY4",
+      authDomain: "ev-butce-pro.firebaseapp.com",
+      projectId: "ev-butce-pro",
+      storageBucket: "ev-butce-pro.firebasestorage.app",
+      messagingSenderId: "324177086545",
+      appId: "1:324177086545:web:1bd89e18a68abdded85070",
+      measurementId: "G-69YJZDMYJ3"
     };
-    */
 
     const EXPENSE_CATEGORIES = [
       { name: 'Konut & Kira', color: '#4f46e5' },
@@ -436,15 +427,15 @@
       if (!e.target.closest('.relative')) document.getElementById('exportMenu').classList.add('hidden');
     });
 
-    // Firebase Başlatma
     function getFirebaseConfig() {
-      if (DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey) return DEFAULT_FIREBASE_CONFIG;
       try {
         const saved = localStorage.getItem('evbutce_firebase_config');
-        return saved ? JSON.parse(saved) : null;
-      } catch {
-        return null;
-      }
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.apiKey) return parsed;
+        }
+      } catch {}
+      return DEFAULT_FIREBASE_CONFIG;
     }
 
     function initFirebase() {
@@ -464,8 +455,13 @@
           if (user) {
             currentUser = user;
             isOfflineMode = false;
-            await setupUserAndHousehold(user);
-            showAppScreen();
+            try {
+              await setupUserAndHousehold(user);
+              showAppScreen();
+            } catch (err) {
+              console.error(err);
+              alert('Veritabanı bağlantısı kurulamadı. Firebase Console üzerinden "Cloud Firestore" veritabanını oluşturduğunuzdan ve kuralları yayınladığınızdan emin olun.\n\nHata detayı: ' + err.message);
+            }
           } else if (!isOfflineMode) {
             showAuthScreen();
           }
@@ -485,7 +481,13 @@
         const provider = new firebase.auth.GoogleAuthProvider();
         await auth.signInWithPopup(provider);
       } catch (err) {
-        alert('Google girişi başarısız: ' + err.message);
+        if (err.code === 'auth/unauthorized-domain') {
+          alert('Bu alan adı henüz Firebase Authentication izinli alan adlarına eklenmemiş.\n\nFirebase Console > Authentication > Settings > Authorized domains bölümüne "' + window.location.hostname + '" adresini ekleyin.');
+        } else if (err.code === 'auth/operation-not-allowed') {
+          alert('Firebase Console > Authentication > Sign-in method bölümünden "Google" girişini aktif (Enable) etmelisiniz.');
+        } else {
+          alert('Google girişi başarısız: ' + err.message);
+        }
       }
     }
 
@@ -496,7 +498,6 @@
       if (userSnap.exists && userSnap.data().householdId) {
         currentHouseholdId = userSnap.data().householdId;
       } else {
-        // Yeni hane kodu oluştur (Örn: AILE-4829)
         const randomNum = Math.floor(1000 + Math.random() * 9000);
         currentHouseholdId = `AILE-${randomNum}`;
         await db.collection('households').doc(currentHouseholdId).set({
@@ -515,7 +516,6 @@
         }, { merge: true });
       }
 
-      // Üye listesini güncel tut
       const hhRef = db.collection('households').doc(currentHouseholdId);
       const hhSnap = await hhRef.get();
       if (hhSnap.exists) {
@@ -536,7 +536,6 @@
       document.getElementById('myHouseholdCode').textContent = currentHouseholdId;
       document.getElementById('householdSubtitle').textContent = `Ortak Hane Kodu: ${currentHouseholdId}`;
 
-      // Hane ayarları ve limitleri canlı dinle
       unsubscribeHousehold = db.collection('households').doc(currentHouseholdId).onSnapshot((doc) => {
         if (doc.exists) {
           const data = doc.data();
@@ -547,7 +546,6 @@
         }
       });
 
-      // İşlemleri canlı dinle (Eşiniz eklediği an ekranınızda görünür)
       unsubscribeTx = db.collection('households').doc(currentHouseholdId).collection('transactions')
         .onSnapshot((snapshot) => {
           transactions = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -607,7 +605,6 @@
       alert('Hane kodu kopyalandı: ' + currentHouseholdId);
     }
 
-    // Çevrimdışı Önizleme Modu
     function enterOfflineDemo() {
       isOfflineMode = true;
       currentUser = { displayName: 'Demo Kullanıcı', email: 'demo@yerel' };
@@ -645,7 +642,6 @@
       showAuthScreen();
     }
 
-    // Firebase Ayar Modalı
     function openConfigModal() {
       const existing = getFirebaseConfig();
       if (existing) document.getElementById('firebaseConfigInput').value = JSON.stringify(existing, null, 2);
@@ -655,9 +651,7 @@
     function saveFirebaseConfig() {
       try {
         let raw = document.getElementById('firebaseConfigInput').value.trim();
-        // Kullanıcı "const firebaseConfig = {...};" şeklinde yapıştırırsa temizle
         raw = raw.replace(/^const\s+\w+\s*=\s*/, '').replace(/;$/, '');
-        // Anahtar isimleri tırnaksızsa JSON'a çevir
         const fixedJson = raw.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
         const parsed = JSON.parse(fixedJson);
         if (!parsed.apiKey || !parsed.projectId) throw new Error('apiKey ve projectId alanları zorunludur.');
@@ -671,7 +665,6 @@
       }
     }
 
-    // Kayıt İşlemleri (Otomatik Bulut Kayıt)
     async function saveTransaction(e) {
       e.preventDefault();
       const id = document.getElementById('txId').value;
@@ -736,7 +729,6 @@
       await db.collection('households').doc(currentHouseholdId).update({ budgets });
     }
 
-    // Yardımcı UI Fonksiyonları
     function changeMonth(delta) {
       const [y, m] = monthPicker.value.split('-').map(Number);
       const d = new Date(y, m - 1 + delta, 1);
@@ -824,6 +816,34 @@
       downloadFile(JSON.stringify({ transactions, budgets }, null, 2), `EvButce_Yedek_${monthPicker.value}.json`, 'application/json');
     }
 
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (isOfflineMode) {
+            if (Array.isArray(data.transactions)) transactions = data.transactions;
+            if (data.budgets) budgets = data.budgets;
+            localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+            localStorage.setItem('evbutce_offline_budgets', JSON.stringify(budgets));
+            renderAll();
+          } else if (Array.isArray(data.transactions)) {
+            const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
+            for (const tx of data.transactions) {
+              const { id, ...rest } = tx;
+              await colRef.add(rest);
+            }
+          }
+          alert('Yedek başarıyla yüklendi!');
+        } catch {
+          alert('Geçersiz JSON dosyası.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
     function downloadFile(content, filename, mime) {
       const blob = new Blob([content], { type: mime });
       const url = URL.createObjectURL(blob);
@@ -834,7 +854,6 @@
       URL.revokeObjectURL(url);
     }
 
-    // Grafikler ve Tablo Render
     function renderAll() {
       const selectedMonth = monthPicker.value;
       const monthTx = transactions.filter(t => (t.date || '').startsWith(selectedMonth));
