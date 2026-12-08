@@ -22,7 +22,7 @@
       <div class="w-16 h-16 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-bold text-3xl mx-auto shadow-md">₺</div>
       <div>
         <h1 class="text-2xl font-bold text-slate-900">EvBütçe <span class="text-indigo-600">Pro</span></h1>
-        <p class="text-sm text-slate-500 mt-1.5">Eşinizle ortak kullanabileceğiniz, bulut tabanlı otomatik senkronize ev bütçe uygulaması.</p>
+        <p class="text-sm text-slate-500 mt-1.5">Eşinizle ortak kullanabileceğiniz, bulut tabanlı otomatik senkronize ev bütçe ve birikim uygulaması.</p>
       </div>
 
       <div id="firebaseWarning" class="hidden text-left bg-amber-50 border border-amber-200 rounded-2xl p-4 text-xs text-amber-800 space-y-2">
@@ -83,7 +83,6 @@
 
         <!-- Aksiyonlar -->
         <div class="flex items-center gap-2">
-          <!-- Ortak Hane / Eş Davet Butonu -->
           <button type="button" onclick="openFamilyModal()" class="px-3 py-2 text-xs sm:text-sm font-medium text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition flex items-center gap-1.5 cursor-pointer" title="Eşinizle Ortak Kullanım Ayarları">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
             <span class="hidden md:inline">Ortak Erişim</span>
@@ -161,6 +160,37 @@
           <div class="mt-2 w-full bg-slate-100 rounded-full h-1.5">
             <div id="kpiSavingsBar" class="bg-indigo-600 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
           </div>
+        </div>
+      </section>
+
+      <!-- ORTAK BİRİKİM HEDEFLERİ (NAKİT ₺ & GRAM ALTIN) -->
+      <section class="glass-card p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-base font-bold text-slate-900">Ortak Birikim Hedefleri</h2>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Nakit (₺) &amp; Gram Altın</span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Eşinizle belirlediğiniz nakit ve gram altın hedeflerini buradan birlikte takip edin</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-100 text-xs">
+              <span class="text-slate-500">Toplam Nakit Birikim:</span>
+              <strong id="totalCashSavedBadge" class="text-emerald-700 ml-1">₺0,00</strong>
+            </div>
+            <div class="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-xs">
+              <span class="text-slate-500">Toplam Altın Birikim:</span>
+              <strong id="totalGoldSavedBadge" class="text-amber-700 ml-1">0,00 gr</strong>
+            </div>
+            <button type="button" onclick="openGoalModal()" class="px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition cursor-pointer">
+              + Hedef Ekle
+            </button>
+          </div>
+        </div>
+
+        <div id="goalsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+        <div id="emptyGoalsMsg" class="hidden py-8 text-center bg-slate-50/70 rounded-2xl border border-dashed border-slate-200 text-xs text-slate-500">
+          Henüz birikim hedefi eklenmemiş. Sağ üstteki <strong>+ Hedef Ekle</strong> butonuyla Nakit (₺) veya Gram Altın hedefi oluşturabilirsiniz.
         </div>
       </section>
 
@@ -285,6 +315,75 @@
     </div>
   </div>
 
+  <!-- BİRİKİM HEDEFİ EKLEME / DÜZENLEME MODALI -->
+  <div id="goalModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="goalModalTitle" class="text-lg font-bold text-slate-900">Yeni Birikim Hedefi</h3>
+        <button type="button" onclick="closeGoalModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <form id="goalForm" onsubmit="saveGoal(event)" class="space-y-4">
+        <input type="hidden" id="goalId" />
+
+        <!-- Birikim Türü Seçimi -->
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+          <button type="button" id="goalAssetCashBtn" onclick="setGoalAssetType('cash')" class="py-2 text-sm font-semibold rounded-lg bg-white text-emerald-700 shadow-sm transition">💵 Nakit (₺)</button>
+          <button type="button" id="goalAssetGoldBtn" onclick="setGoalAssetType('gold')" class="py-2 text-sm font-semibold rounded-lg text-slate-600 transition">🪙 Gram Altın (gr)</button>
+        </div>
+        <input type="hidden" id="goalAssetType" value="cash" />
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Hedef Başlığı</label>
+          <input type="text" id="goalTitle" required placeholder="Örn: Acil Durum Fonu / Ev Peşinatı / Altın Birikimi" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label id="goalCurrentLabel" class="block text-xs font-semibold text-slate-600 mb-1">Mevcut Birikim (₺)</label>
+            <input type="number" id="goalCurrent" step="0.01" min="0" required placeholder="0" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          </div>
+          <div>
+            <label id="goalTargetLabel" class="block text-xs font-semibold text-slate-600 mb-1">Hedef Miktar (₺)</label>
+            <input type="number" id="goalTarget" step="0.01" min="0.01" required placeholder="100000" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Hedef Tarihi (İsteğe Bağlı)</label>
+          <input type="date" id="goalDeadline" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-amber-500 focus:outline-none" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeGoalModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
+          <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm cursor-pointer">Hedefi Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- HEDEFE EKLEME / ÇIKARMA HIZLI MODALI -->
+  <div id="goalStepModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between mb-3">
+        <h3 id="goalStepTitle" class="text-base font-bold text-slate-900">Birikim Güncelle</h3>
+        <button type="button" onclick="closeGoalStepModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+      <p id="goalStepSubtitle" class="text-xs text-slate-500 mb-4"></p>
+      <form onsubmit="submitGoalStep(event)" class="space-y-4">
+        <input type="hidden" id="goalStepId" />
+        <input type="hidden" id="goalStepMode" value="add" />
+        <div>
+          <label id="goalStepAmountLabel" class="block text-xs font-semibold text-slate-600 mb-1">Miktar</label>
+          <input type="number" id="goalStepAmount" step="0.01" min="0.01" required placeholder="0.00" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-base font-bold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+        <div class="flex justify-end gap-2">
+          <button type="button" onclick="closeGoalStepModal()" class="px-4 py-2 text-sm text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
+          <button id="goalStepSubmitBtn" type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer">Ekle</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- ORTAK AİLE / KARI-KOCA ERİŞİM MODALI -->
   <div id="familyModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-5">
@@ -293,10 +392,9 @@
         <button type="button" onclick="closeFamilyModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
       </div>
 
-      <!-- Mevcut Hane Kodu -->
       <div class="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-4 space-y-2">
         <p class="text-xs font-semibold text-indigo-900">1. Eşinizi Davet Edin (Sizin Hane Kodunuz)</p>
-        <p class="text-xs text-slate-600">Eşiniz kendi Google hesabıyla giriş yaptıktan sonra aşağıdaki kodu girerse ikiniz aynı bütçeyi anlık olarak yönetirsiniz:</p>
+        <p class="text-xs text-slate-600">Eşiniz kendi Google hesabıyla giriş yaptıktan sonra aşağıdaki kodu girerse ikiniz aynı bütçe ve birikim hedeflerini anlık yönetirsiniz:</p>
         <div class="flex items-center gap-2 pt-1">
           <code id="myHouseholdCode" class="flex-1 bg-white border border-indigo-200 px-3 py-2 rounded-xl font-mono text-sm font-bold text-indigo-700 select-all">---</code>
           <button type="button" onclick="copyHouseholdCode()" class="px-3 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 cursor-pointer">Kopyala</button>
@@ -304,7 +402,6 @@
         <div id="householdMembersList" class="pt-2 text-xs text-slate-600 space-y-1"></div>
       </div>
 
-      <!-- Başka Haneye Katıl -->
       <form onsubmit="joinHousehold(event)" class="border-t border-slate-100 pt-4 space-y-2.5">
         <p class="text-xs font-semibold text-slate-800">2. Eşinizin Bütçesine Katılın</p>
         <p class="text-xs text-slate-500">Eşiniz size bir hane kodu verdiyse buraya yapıştırıp ortak hesaba geçin:</p>
@@ -356,9 +453,6 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
   <script>
-    // =========================================================================
-    // EV-BUTCE-PRO FIREBASE YAPILANDIRMASI (DOĞRUDAN GÖMÜLÜ)
-    // =========================================================================
     const DEFAULT_FIREBASE_CONFIG = {
       apiKey: "AIzaSyArt4ekU94CLFbr7J9NQ8AdQ0QG3I6dSY4",
       authDomain: "ev-butce-pro.firebaseapp.com",
@@ -408,8 +502,10 @@
     let isOfflineMode = false;
     let unsubscribeTx = null;
     let unsubscribeHousehold = null;
+    let unsubscribeGoals = null;
 
     let transactions = [];
+    let goals = [];
     let budgets = { ...DEFAULT_BUDGETS };
     let householdMembers = [];
     let categoryChartInstance = null;
@@ -460,7 +556,7 @@
               showAppScreen();
             } catch (err) {
               console.error(err);
-              alert('Veritabanı bağlantısı kurulamadı. Firebase Console üzerinden "Cloud Firestore" veritabanını oluşturduğunuzdan ve kuralları yayınladığınızdan emin olun.\n\nHata detayı: ' + err.message);
+              alert('Veritabanı bağlantısı kurulamadı. Cloud Firestore kurallarını kontrol edin.\n\nHata: ' + err.message);
             }
           } else if (!isOfflineMode) {
             showAuthScreen();
@@ -481,13 +577,7 @@
         const provider = new firebase.auth.GoogleAuthProvider();
         await auth.signInWithPopup(provider);
       } catch (err) {
-        if (err.code === 'auth/unauthorized-domain') {
-          alert('Bu alan adı henüz Firebase Authentication izinli alan adlarına eklenmemiş.\n\nFirebase Console > Authentication > Settings > Authorized domains bölümüne "' + window.location.hostname + '" adresini ekleyin.');
-        } else if (err.code === 'auth/operation-not-allowed') {
-          alert('Firebase Console > Authentication > Sign-in method bölümünden "Google" girişini aktif (Enable) etmelisiniz.');
-        } else {
-          alert('Google girişi başarısız: ' + err.message);
-        }
+        alert('Google girişi başarısız: ' + err.message);
       }
     }
 
@@ -532,6 +622,7 @@
     function listenToHouseholdData() {
       if (unsubscribeTx) unsubscribeTx();
       if (unsubscribeHousehold) unsubscribeHousehold();
+      if (unsubscribeGoals) unsubscribeGoals();
 
       document.getElementById('myHouseholdCode').textContent = currentHouseholdId;
       document.getElementById('householdSubtitle').textContent = `Ortak Hane Kodu: ${currentHouseholdId}`;
@@ -550,6 +641,12 @@
         .onSnapshot((snapshot) => {
           transactions = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
           renderAll();
+        });
+
+      unsubscribeGoals = db.collection('households').doc(currentHouseholdId).collection('goals')
+        .onSnapshot((snapshot) => {
+          goals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+          renderGoals();
         });
     }
 
@@ -610,11 +707,13 @@
       currentUser = { displayName: 'Demo Kullanıcı', email: 'demo@yerel' };
       currentHouseholdId = 'YEREL-DEMO';
       transactions = JSON.parse(localStorage.getItem('evbutce_offline_tx') || '[]');
+      goals = JSON.parse(localStorage.getItem('evbutce_offline_goals') || '[]');
       budgets = JSON.parse(localStorage.getItem('evbutce_offline_budgets') || JSON.stringify(DEFAULT_BUDGETS));
       document.getElementById('syncBadge').innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Yerel Mod';
       document.getElementById('syncBadge').className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
       showAppScreen();
       renderAll();
+      renderGoals();
     }
 
     function showAppScreen() {
@@ -659,12 +758,252 @@
         closeConfigModal();
         document.getElementById('firebaseWarning').classList.add('hidden');
         initFirebase();
-        alert('Firebase ayarları kaydedildi! Şimdi "Google ile Giriş Yap" butonuna basabilirsiniz.');
+        alert('Firebase ayarları kaydedildi!');
       } catch (e) {
         alert('Geçersiz yapılandırma formatı: ' + e.message);
       }
     }
 
+    // =========================================================================
+    // BİRİKİM HEDEFLERİ (NAKİT & GRAM ALTIN) İŞLEMLERİ
+    // =========================================================================
+    function formatGold(val) {
+      return `${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0)} gr`;
+    }
+
+    function openGoalModal(editGoal = null) {
+      document.getElementById('goalModal').classList.remove('hidden');
+      if (editGoal) {
+        document.getElementById('goalModalTitle').textContent = 'Birikim Hedefini Düzenle';
+        document.getElementById('goalId').value = editGoal.id;
+        setGoalAssetType(editGoal.assetType || 'cash');
+        document.getElementById('goalTitle').value = editGoal.title;
+        document.getElementById('goalCurrent').value = editGoal.current;
+        document.getElementById('goalTarget').value = editGoal.target;
+        document.getElementById('goalDeadline').value = editGoal.deadline || '';
+      } else {
+        document.getElementById('goalModalTitle').textContent = 'Yeni Birikim Hedefi';
+        document.getElementById('goalForm').reset();
+        document.getElementById('goalId').value = '';
+        setGoalAssetType('cash');
+      }
+    }
+
+    function closeGoalModal() {
+      document.getElementById('goalModal').classList.add('hidden');
+    }
+
+    function setGoalAssetType(assetType) {
+      document.getElementById('goalAssetType').value = assetType;
+      const cashBtn = document.getElementById('goalAssetCashBtn');
+      const goldBtn = document.getElementById('goalAssetGoldBtn');
+      const curLabel = document.getElementById('goalCurrentLabel');
+      const tgtLabel = document.getElementById('goalTargetLabel');
+      const tgtInput = document.getElementById('goalTarget');
+
+      if (assetType === 'gold') {
+        goldBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-amber-500 text-white shadow-sm transition';
+        cashBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        curLabel.textContent = 'Mevcut Altın (Gram)';
+        tgtLabel.textContent = 'Hedef Altın (Gram)';
+        tgtInput.placeholder = '100';
+      } else {
+        cashBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-emerald-700 shadow-sm transition';
+        goldBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        curLabel.textContent = 'Mevcut Birikim (₺)';
+        tgtLabel.textContent = 'Hedef Tutar (₺)';
+        tgtInput.placeholder = '100000';
+      }
+    }
+
+    async function saveGoal(e) {
+      e.preventDefault();
+      const id = document.getElementById('goalId').value;
+      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+      const item = {
+        assetType: document.getElementById('goalAssetType').value,
+        title: document.getElementById('goalTitle').value.trim(),
+        current: parseFloat(document.getElementById('goalCurrent').value) || 0,
+        target: parseFloat(document.getElementById('goalTarget').value) || 1,
+        deadline: document.getElementById('goalDeadline').value || '',
+        updatedBy: authorName,
+        updatedAt: new Date().toISOString()
+      };
+
+      closeGoalModal();
+
+      if (isOfflineMode) {
+        if (id) {
+          const idx = goals.findIndex(g => g.id === id);
+          if (idx > -1) goals[idx] = { id, ...item };
+        } else {
+          goals.push({ id: 'goal_' + Date.now(), ...item });
+        }
+        localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
+        renderGoals();
+        return;
+      }
+
+      const colRef = db.collection('households').doc(currentHouseholdId).collection('goals');
+      if (id) {
+        await colRef.doc(id).update(item);
+      } else {
+        await colRef.add(item);
+      }
+    }
+
+    function openGoalStepModal(goalId, mode) {
+      const g = goals.find(x => x.id === goalId);
+      if (!g) return;
+      const isGold = g.assetType === 'gold';
+      document.getElementById('goalStepId').value = goalId;
+      document.getElementById('goalStepMode').value = mode;
+      document.getElementById('goalStepAmount').value = '';
+      document.getElementById('goalStepTitle').textContent = mode === 'add' ? `+ ${g.title} Ekle` : `- ${g.title} Çıkar`;
+      document.getElementById('goalStepSubtitle').textContent = `Mevcut: ${isGold ? formatGold(g.current) : formatCurrency(g.current)} / Hedef: ${isGold ? formatGold(g.target) : formatCurrency(g.target)}`;
+      document.getElementById('goalStepAmountLabel').textContent = isGold ? 'Gram Miktarı (gr)' : 'Tutar (₺)';
+      const btn = document.getElementById('goalStepSubmitBtn');
+      btn.textContent = mode === 'add' ? 'Birikime Ekle' : 'Birikimden Düş';
+      btn.className = mode === 'add'
+        ? 'px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer'
+        : 'px-5 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer';
+      document.getElementById('goalStepModal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('goalStepAmount').focus(), 50);
+    }
+
+    function closeGoalStepModal() {
+      document.getElementById('goalStepModal').classList.add('hidden');
+    }
+
+    async function submitGoalStep(e) {
+      e.preventDefault();
+      const id = document.getElementById('goalStepId').value;
+      const mode = document.getElementById('goalStepMode').value;
+      const delta = parseFloat(document.getElementById('goalStepAmount').value) || 0;
+      const g = goals.find(x => x.id === id);
+      if (!g || delta <= 0) return;
+
+      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+      const nextVal = mode === 'add'
+        ? Number((Number(g.current || 0) + delta).toFixed(2))
+        : Math.max(0, Number((Number(g.current || 0) - delta).toFixed(2)));
+
+      closeGoalStepModal();
+
+      if (isOfflineMode) {
+        g.current = nextVal;
+        g.updatedBy = authorName;
+        localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
+        renderGoals();
+        return;
+      }
+
+      await db.collection('households').doc(currentHouseholdId).collection('goals').doc(id).update({
+        current: nextVal,
+        updatedBy: authorName,
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    async function deleteGoal(id) {
+      if (!confirm('Bu birikim hedefini silmek istediğinize emin misiniz?')) return;
+      if (isOfflineMode) {
+        goals = goals.filter(g => g.id !== id);
+        localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
+        renderGoals();
+        return;
+      }
+      await db.collection('households').doc(currentHouseholdId).collection('goals').doc(id).delete();
+    }
+
+    function renderGoals() {
+      const grid = document.getElementById('goalsGrid');
+      const emptyMsg = document.getElementById('emptyGoalsMsg');
+
+      const totalCash = goals.filter(g => (g.assetType || 'cash') === 'cash').reduce((s, g) => s + Number(g.current || 0), 0);
+      const totalGold = goals.filter(g => g.assetType === 'gold').reduce((s, g) => s + Number(g.current || 0), 0);
+
+      document.getElementById('totalCashSavedBadge').textContent = formatCurrency(totalCash);
+      document.getElementById('totalGoldSavedBadge').textContent = formatGold(totalGold);
+
+      if (goals.length === 0) {
+        grid.innerHTML = '';
+        emptyMsg.classList.remove('hidden');
+        return;
+      }
+
+      emptyMsg.classList.add('hidden');
+      grid.innerHTML = goals.map(g => {
+        const isGold = g.assetType === 'gold';
+        const cur = Number(g.current || 0);
+        const tgt = Number(g.target || 1);
+        const pct = Math.min(100, Math.round((cur / tgt) * 100));
+        const rem = Math.max(0, tgt - cur);
+
+        const badgeClass = isGold
+          ? 'bg-amber-100 text-amber-800 border-amber-200'
+          : 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        const barClass = pct >= 100
+          ? 'bg-indigo-600'
+          : (isGold ? 'bg-amber-500' : 'bg-emerald-500');
+        const cardBorder = isGold ? 'border-amber-200/80 bg-amber-50/20' : 'border-slate-200 bg-slate-50/40';
+
+        const curFmt = isGold ? formatGold(cur) : formatCurrency(cur);
+        const tgtFmt = isGold ? formatGold(tgt) : formatCurrency(tgt);
+        const remFmt = isGold ? formatGold(rem) : formatCurrency(rem);
+
+        const deadlineHtml = g.deadline
+          ? `<span class="text-[11px] text-slate-400">Hedef: ${new Date(g.deadline).toLocaleDateString('tr-TR', { month: 'short', year: 'numeric' })}</span>`
+          : '';
+
+        return `
+          <div class="rounded-2xl border ${cardBorder} p-4 flex flex-col justify-between space-y-3 transition hover:shadow-xs">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div class="space-y-1">
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold border ${badgeClass}">
+                    ${isGold ? '🪙 GRAM ALTIN' : '💵 NAKİT (₺)'}
+                  </span>
+                  <h3 class="font-bold text-slate-900 text-sm leading-snug">${g.title}</h3>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" onclick='openGoalModal(${JSON.stringify(g).replace(/'/g, "&#39;")})' class="text-xs text-slate-400 hover:text-indigo-600 px-1 cursor-pointer" title="Düzenle">✎</button>
+                  <button type="button" onclick="deleteGoal('${g.id}')" class="text-xs text-slate-400 hover:text-rose-600 px-1 cursor-pointer" title="Sil">✕</button>
+                </div>
+              </div>
+
+              <div class="mt-3 flex items-baseline justify-between">
+                <span class="text-lg font-bold ${isGold ? 'text-amber-700' : 'text-emerald-700'}">${curFmt}</span>
+                <span class="text-xs font-medium text-slate-500">/ ${tgtFmt}</span>
+              </div>
+
+              <div class="mt-2 w-full bg-slate-200/70 rounded-full h-2 overflow-hidden">
+                <div class="${barClass} h-2 rounded-full transition-all duration-500" style="width: ${pct}%"></div>
+              </div>
+
+              <div class="mt-1.5 flex items-center justify-between text-[11px]">
+                <span class="font-bold ${pct >= 100 ? 'text-indigo-600' : 'text-slate-600'}">
+                  ${pct >= 100 ? '🎉 Hedefe Ulaşıldı!' : `%${pct} tamamlandı • Kalan: ${remFmt}`}
+                </span>
+                ${deadlineHtml}
+              </div>
+            </div>
+
+            <div class="pt-2 border-t border-slate-200/60 flex items-center justify-between gap-2">
+              <span class="text-[10px] text-slate-400 truncate">Son: ${g.updatedBy || 'Ortak'}</span>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="openGoalStepModal('${g.id}', 'sub')" class="px-2.5 py-1 text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 rounded-lg cursor-pointer">- Düş</button>
+                <button type="button" onclick="openGoalStepModal('${g.id}', 'add')" class="px-2.5 py-1 text-xs font-semibold text-white ${isGold ? 'bg-amber-600 hover:bg-amber-700' : 'bg-emerald-600 hover:bg-emerald-700'} rounded-lg cursor-pointer">+ Ekle</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // GELİR / GİDER İŞLEMLERİ
+    // =========================================================================
     async function saveTransaction(e) {
       e.preventDefault();
       const id = document.getElementById('txId').value;
@@ -813,7 +1152,7 @@
 
     function exportJSON() {
       document.getElementById('exportMenu').classList.add('hidden');
-      downloadFile(JSON.stringify({ transactions, budgets }, null, 2), `EvButce_Yedek_${monthPicker.value}.json`, 'application/json');
+      downloadFile(JSON.stringify({ transactions, budgets, goals }, null, 2), `EvButce_Yedek_${monthPicker.value}.json`, 'application/json');
     }
 
     function importJSON(event) {
@@ -825,15 +1164,27 @@
           const data = JSON.parse(e.target.result);
           if (isOfflineMode) {
             if (Array.isArray(data.transactions)) transactions = data.transactions;
+            if (Array.isArray(data.goals)) goals = data.goals;
             if (data.budgets) budgets = data.budgets;
             localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+            localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
             localStorage.setItem('evbutce_offline_budgets', JSON.stringify(budgets));
             renderAll();
-          } else if (Array.isArray(data.transactions)) {
-            const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
-            for (const tx of data.transactions) {
-              const { id, ...rest } = tx;
-              await colRef.add(rest);
+            renderGoals();
+          } else {
+            if (Array.isArray(data.transactions)) {
+              const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
+              for (const tx of data.transactions) {
+                const { id, ...rest } = tx;
+                await colRef.add(rest);
+              }
+            }
+            if (Array.isArray(data.goals)) {
+              const goalRef = db.collection('households').doc(currentHouseholdId).collection('goals');
+              for (const g of data.goals) {
+                const { id, ...rest } = g;
+                await goalRef.add(rest);
+              }
             }
           }
           alert('Yedek başarıyla yüklendi!');
