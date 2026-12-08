@@ -291,7 +291,7 @@
       </section>
       </div>
 
-      <!-- SAĞ BÖLGE: ÖDEMESİ GELECEK BİLGİLER -->
+      <!-- SAĞ BÖLGE: ÖDEMESİ GELECEK BİLGİLER (HAREKETLERDEN OTOMATİK) -->
       <aside class="mt-6 2xl:mt-0 2xl:sticky 2xl:top-20 glass-card p-5 space-y-4">
         <div class="flex items-start justify-between gap-2">
           <div>
@@ -299,11 +299,8 @@
               <h2 class="text-base font-bold text-slate-900">Ödemesi Gelecekler</h2>
               <span id="upcomingCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">0</span>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Yaklaşan fatura, kira ve taksitler</p>
+            <p class="text-xs text-slate-500 mt-0.5">Tarihi gelmemiş hareketler ve kalan günler</p>
           </div>
-          <button type="button" onclick="openUpcomingModal()" class="px-3 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition cursor-pointer shrink-0">
-            + Ekle
-          </button>
         </div>
 
         <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-center justify-between">
@@ -315,7 +312,7 @@
         <div id="upcomingList" class="space-y-2.5 max-h-[680px] overflow-y-auto pr-1"></div>
 
         <div id="emptyUpcomingMsg" class="hidden py-8 px-3 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
-          Henüz ödeme planı eklenmemiş. <strong>+ Ekle</strong> ile yaklaşan fatura veya taksitlerinizi buradan takip edebilirsiniz.
+          Tarihi bugünden ileri bekleyen ödeme bulunmuyor. <strong>+ Kayıt Ekle</strong> ile ileri tarihli gider girdiğinizde burada kalan gün sayısıyla görünür.
         </div>
       </aside>
     </main>
@@ -417,55 +414,6 @@
         <button type="button" onclick="closeCarryMonthModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
         <button type="button" onclick="submitCarryMonth()" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm cursor-pointer">Seçilenleri Aktar</button>
       </div>
-    </div>
-  </div>
-
-  <!-- ÖDEMESİ GELECEK EKLEME / DÜZENLEME MODALI -->
-  <div id="upcomingModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
-      <div class="flex items-center justify-between mb-4">
-        <h3 id="upcomingModalTitle" class="text-lg font-bold text-slate-900">Ödemesi Gelecek Kayıt</h3>
-        <button type="button" onclick="closeUpcomingModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
-      </div>
-      <form id="upcomingForm" onsubmit="saveUpcomingPayment(event)" class="space-y-4">
-        <input type="hidden" id="upId" />
-
-        <div>
-          <label class="block text-xs font-semibold text-slate-600 mb-1">Ödeme Başlığı</label>
-          <input type="text" id="upTitle" required placeholder="Örn: Doğalgaz Faturası / Ev Kirası / Kart Ekstresi" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Tutar (₺)</label>
-            <input type="number" id="upAmount" step="0.01" min="0.01" required placeholder="0.00" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-base font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Son Ödeme Tarihi</label>
-            <input type="date" id="upDueDate" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-          </div>
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori</label>
-            <select id="upCategory" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
-          </div>
-          <div>
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Ödeme Yöntemi</label>
-            <select id="upPaymentMethod" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none">
-              <option value="debit">🏦 Banka / EFT</option>
-              <option value="card">💳 Kredi Kartı</option>
-              <option value="cash">💵 Nakit</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="flex justify-end gap-2 pt-2">
-          <button type="button" onclick="closeUpcomingModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
-          <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm cursor-pointer">Kaydet</button>
-        </div>
-      </form>
     </div>
   </div>
 
@@ -659,11 +607,9 @@
     let unsubscribeTx = null;
     let unsubscribeHousehold = null;
     let unsubscribeGoals = null;
-    let unsubscribeUpcoming = null;
 
     let transactions = [];
     let goals = [];
-    let upcomingPayments = [];
     let budgets = { ...DEFAULT_BUDGETS };
     let liveRates = {
       usdPerTry: null,   // 1 TRY kaç USD
@@ -787,7 +733,6 @@
       if (unsubscribeTx) unsubscribeTx();
       if (unsubscribeHousehold) unsubscribeHousehold();
       if (unsubscribeGoals) unsubscribeGoals();
-      if (unsubscribeUpcoming) unsubscribeUpcoming();
 
       document.getElementById('myHouseholdCode').textContent = currentHouseholdId;
       document.getElementById('householdSubtitle').textContent = `Ortak Hane Kodu: ${currentHouseholdId}`;
@@ -814,11 +759,6 @@
           renderGoals();
         });
 
-      unsubscribeUpcoming = db.collection('households').doc(currentHouseholdId).collection('upcoming')
-        .onSnapshot((snapshot) => {
-          upcomingPayments = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
-          renderUpcomingPayments();
-        });
     }
 
     async function joinHousehold(e) {
@@ -879,7 +819,6 @@
       currentHouseholdId = 'YEREL-DEMO';
       transactions = JSON.parse(localStorage.getItem('evbutce_offline_tx') || '[]');
       goals = JSON.parse(localStorage.getItem('evbutce_offline_goals') || '[]');
-      upcomingPayments = JSON.parse(localStorage.getItem('evbutce_offline_upcoming') || '[]');
       budgets = JSON.parse(localStorage.getItem('evbutce_offline_budgets') || JSON.stringify(DEFAULT_BUDGETS));
       document.getElementById('syncBadge').innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Yerel Mod';
       document.getElementById('syncBadge').className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
@@ -1279,7 +1218,6 @@
       const todayIso = getTodayIsoStr();
 
       if (sourceItem.type === 'expense' && nextDate > todayIso) {
-        const linkKey = 'lnk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
         const txItem = {
           type: 'expense',
           paymentMethod: sourceItem.paymentMethod || 'card',
@@ -1289,27 +1227,15 @@
           desc: sourceItem.desc,
           addedBy: authorName,
           isPending: true,
-          linkKey,
-          updatedAt: new Date().toISOString()
-        };
-        const upItem = {
-          title: sourceItem.desc,
-          amount: Number(sourceItem.amount || 0),
-          dueDate: nextDate,
-          category: sourceItem.category,
-          paymentMethod: sourceItem.paymentMethod || 'card',
-          addedBy: authorName,
-          linkKey,
           updatedAt: new Date().toISOString()
         };
         if (isOfflineMode) {
           transactions.push({ id: 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...txItem });
-          upcomingPayments.push({ id: 'up_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...upItem });
         } else {
           await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txItem);
-          await db.collection('households').doc(currentHouseholdId).collection('upcoming').add(upItem);
         }
         return 'upcoming';
+      }
       } else {
         const nextTx = {
           type: sourceItem.type,
@@ -1341,9 +1267,7 @@
       const dest = await pushItemToNextMonth(tx, authorName);
       if (isOfflineMode) {
         localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
         renderAll();
-        renderUpcomingPayments();
       }
       alert(dest === 'upcoming'
         ? `"${tx.desc}" sonraki ay için Ödemesi Gelecekler listesine eklendi.`
@@ -1412,9 +1336,7 @@
 
       if (isOfflineMode) {
         localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
         renderAll();
-        renderUpcomingPayments();
       }
 
       const parts = [];
@@ -1452,19 +1374,23 @@
         const isFutureExpense = !id && item.type === 'expense' && isFutureDate;
 
         if (isFutureExpense) {
-          const linkKey = 'lnk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-          const txFutureItem = { ...item, isPending: true, linkKey };
-          const upItem = {
-            title: item.desc,
-            amount: item.amount,
-            dueDate: dateVal,
-            category: item.category,
-            paymentMethod: item.paymentMethod,
-            addedBy: authorName,
-            linkKey,
-            updatedAt: new Date().toISOString()
-          };
+          const txFutureItem = { ...item, isPending: true };
           monthPicker.value = dateVal.slice(0, 7);
+          closeTxModal();
+
+          if (isOfflineMode) {
+            transactions.push({ id: 'id_' + Date.now(), ...txFutureItem });
+            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
+            localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+            renderAll();
+          } else {
+            await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txFutureItem);
+            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
+          }
+          return;
+        }
+
+        monthPicker.value = dateVal.slice(0, 7);
           closeTxModal();
 
           if (isOfflineMode) {
@@ -1472,10 +1398,8 @@
             upcomingPayments.push({ id: 'up_' + Date.now() + '_1', ...upItem });
             if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
             localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-            localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
             renderAll();
-            renderUpcomingPayments();
-          } else {
+              } else {
             await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txFutureItem);
             await db.collection('households').doc(currentHouseholdId).collection('upcoming').add(upItem);
             if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
@@ -1495,10 +1419,8 @@
             if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
           }
           localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-          localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
           renderAll();
-          renderUpcomingPayments();
-          return;
+            return;
         }
 
         const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
@@ -1521,9 +1443,7 @@
         transactions = transactions.filter(t => t.id !== id);
         if (targetTx && targetTx.linkKey) {
           upcomingPayments = upcomingPayments.filter(u => u.linkKey !== targetTx.linkKey);
-          localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
-          renderUpcomingPayments();
-        }
+          }
         localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
         renderAll();
         return;
@@ -1762,6 +1682,7 @@
       renderTrendChart(selectedMonth);
       renderBudgetLimits(realizedTx);
       renderTable(monthTx);
+      renderUpcomingPayments();
     }
 
     function renderCategoryChart(monthTx) {
@@ -1953,244 +1874,12 @@
 
 
     // =========================================================================
-    // ÖDEMESİ GELECEK BİLGİLER İŞLEMLERİ
+    // ÖDEMESİ GELECEK BİLGİLER (HAREKETLERDEN OTOMATİK)
     // =========================================================================
     function getTodayIsoStr() {
       const n = new Date();
       return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
     }
-
-    function populateUpcomingCategories(selectedCat = null) {
-      const sel = document.getElementById('upCategory');
-      if (!sel) return;
-      sel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
-      if (selectedCat) sel.value = selectedCat;
-    }
-
-    function openUpcomingModal(editItem = null) {
-      populateUpcomingCategories(editItem ? editItem.category : 'Faturalar & Abonelik');
-      const modal = document.getElementById('upcomingModal');
-      if (!modal) return;
-      modal.classList.remove('hidden');
-      if (editItem) {
-        document.getElementById('upcomingModalTitle').textContent = 'Gelecek Ödemeyi Düzenle';
-        document.getElementById('upId').value = editItem.id;
-        document.getElementById('upTitle').value = editItem.title;
-        document.getElementById('upAmount').value = editItem.amount;
-        document.getElementById('upDueDate').value = editItem.dueDate || `${monthPicker.value}-15`;
-        document.getElementById('upPaymentMethod').value = editItem.paymentMethod || 'debit';
-      } else {
-        document.getElementById('upcomingModalTitle').textContent = 'Yeni Gelecek Ödeme';
-        document.getElementById('upcomingForm').reset();
-        document.getElementById('upId').value = '';
-        populateUpcomingCategories('Faturalar & Abonelik');
-        document.getElementById('upDueDate').value = `${monthPicker.value}-20`;
-        document.getElementById('upPaymentMethod').value = 'debit';
-      }
-    }
-
-    function closeUpcomingModal() {
-      const modal = document.getElementById('upcomingModal');
-      if (modal) modal.classList.add('hidden');
-    }
-
-    async function saveUpcomingPayment(e) {
-      e.preventDefault();
-      try {
-        const id = document.getElementById('upId').value;
-        const amountVal = parseFloat(document.getElementById('upAmount').value);
-        if (isNaN(amountVal) || amountVal <= 0) {
-          alert('Lütfen geçerli bir tutar girin.');
-          return;
-        }
-        const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-        const dueDateVal = document.getElementById('upDueDate').value || `${monthPicker.value}-15`;
-        const item = {
-          title: document.getElementById('upTitle').value.trim(),
-          amount: amountVal,
-          dueDate: dueDateVal,
-          category: document.getElementById('upCategory').value,
-          paymentMethod: document.getElementById('upPaymentMethod').value || 'debit',
-          addedBy: authorName,
-          updatedAt: new Date().toISOString()
-        };
-
-        closeUpcomingModal();
-
-        if (isOfflineMode) {
-          if (id) {
-            const idx = upcomingPayments.findIndex(u => u.id === id);
-            const oldLink = idx > -1 ? upcomingPayments[idx].linkKey : null;
-            if (idx > -1) upcomingPayments[idx] = { id, linkKey: oldLink, ...item };
-            if (oldLink) {
-              const txIdx = transactions.findIndex(t => t.linkKey === oldLink);
-              if (txIdx > -1) {
-                transactions[txIdx] = {
-                  ...transactions[txIdx],
-                  desc: item.title,
-                  amount: item.amount,
-                  date: item.dueDate,
-                  category: item.category,
-                  paymentMethod: item.paymentMethod
-                };
-              }
-            }
-          } else {
-            const linkKey = 'lnk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-            upcomingPayments.push({ id: 'up_' + Date.now(), linkKey, ...item });
-            transactions.push({
-              id: 'id_' + Date.now() + '_1',
-              type: 'expense',
-              paymentMethod: item.paymentMethod,
-              amount: item.amount,
-              category: item.category,
-              date: item.dueDate,
-              desc: item.title,
-              addedBy: authorName,
-              isPending: true,
-              linkKey,
-              updatedAt: new Date().toISOString()
-            });
-          }
-          localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-          localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
-          renderAll();
-          renderUpcomingPayments();
-          return;
-        }
-
-        const colRef = db.collection('households').doc(currentHouseholdId).collection('upcoming');
-        const txColRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
-        if (id) {
-          const existingUp = upcomingPayments.find(u => u.id === id);
-          await colRef.doc(id).update(item);
-          if (existingUp && existingUp.linkKey) {
-            const linkedTx = transactions.find(t => t.linkKey === existingUp.linkKey);
-            if (linkedTx) {
-              await txColRef.doc(linkedTx.id).update({
-                desc: item.title,
-                amount: item.amount,
-                date: item.dueDate,
-                category: item.category,
-                paymentMethod: item.paymentMethod,
-                updatedAt: new Date().toISOString()
-              });
-            }
-          }
-        } else {
-          const linkKey = 'lnk_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-          await colRef.add({ ...item, linkKey });
-          await txColRef.add({
-            type: 'expense',
-            paymentMethod: item.paymentMethod,
-            amount: item.amount,
-            category: item.category,
-            date: item.dueDate,
-            desc: item.title,
-            addedBy: authorName,
-            isPending: true,
-            linkKey,
-            updatedAt: new Date().toISOString()
-          });
-        }
-      } catch (err) {
-        console.error(err);
-        alert('Gelecek ödeme kaydedilirken hata oluştu: ' + (err.message || err));
-      }
-    }
-
-    async function markUpcomingPaid(id) {
-      const up = upcomingPayments.find(x => x.id === id);
-      if (!up) return;
-      if (!confirm(`"${up.title}" (${formatCurrency(up.amount)}) ödemesini onaylayıp gerçekleşmiş gidere çevirmek istiyor musunuz?`)) return;
-
-      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const todayIso = getTodayIsoStr();
-      const rawDate = up.dueDate || todayIso;
-      const settledDate = rawDate > todayIso ? todayIso : rawDate;
-
-      if (isOfflineMode) {
-        if (up.linkKey) {
-          const txIdx = transactions.findIndex(t => t.linkKey === up.linkKey);
-          if (txIdx > -1) {
-            transactions[txIdx] = {
-              ...transactions[txIdx],
-              isPending: false,
-              date: settledDate,
-              updatedAt: new Date().toISOString()
-            };
-          } else {
-            transactions.push({
-              id: 'id_' + Date.now(),
-              type: 'expense',
-              paymentMethod: up.paymentMethod || 'debit',
-              amount: Number(up.amount || 0),
-              category: up.category || 'Faturalar & Abonelik',
-              date: settledDate,
-              desc: up.title,
-              addedBy: authorName,
-              isPending: false,
-              updatedAt: new Date().toISOString()
-            });
-          }
-        } else {
-          transactions.push({
-            id: 'id_' + Date.now(),
-            type: 'expense',
-            paymentMethod: up.paymentMethod || 'debit',
-            amount: Number(up.amount || 0),
-            category: up.category || 'Faturalar & Abonelik',
-            date: settledDate,
-            desc: up.title,
-            addedBy: authorName,
-            isPending: false,
-            updatedAt: new Date().toISOString()
-          });
-        }
-        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
-        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
-        renderAll();
-        renderUpcomingPayments();
-        return;
-      }
-
-      const txColRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
-      const linkedTx = up.linkKey ? transactions.find(t => t.linkKey === up.linkKey) : null;
-      if (linkedTx) {
-        await txColRef.doc(linkedTx.id).update({
-          isPending: false,
-          date: settledDate,
-          updatedAt: new Date().toISOString()
-        });
-      } else {
-        await txColRef.add({
-          type: 'expense',
-          paymentMethod: up.paymentMethod || 'debit',
-          amount: Number(up.amount || 0),
-          category: up.category || 'Faturalar & Abonelik',
-          date: settledDate,
-          desc: up.title,
-          addedBy: authorName,
-          isPending: false,
-          updatedAt: new Date().toISOString()
-        });
-      }
-      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
-    }
-
-    async function deleteUpcomingPayment(id) {
-      if (!confirm('Bu gelecek ödeme kaydını silmek istediğinize emin misiniz?')) return;
-      if (isOfflineMode) {
-        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
-        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
-        renderUpcomingPayments();
-        return;
-      }
-      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
-    }
-
-    let notifiedUpcomingKeys = new Set();
 
     function getDayDiffFromToday(dateStr) {
       if (!dateStr) return 9999;
@@ -2201,6 +1890,46 @@
       const targetMid = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
       return Math.round((targetMid - todayMid) / 86400000);
     }
+
+    function getPendingFutureTransactions() {
+      const todayIso = getTodayIsoStr();
+      return transactions
+        .filter(t => t.type === 'expense' && (Boolean(t.isPending) || ((t.date || '') > todayIso && t.isPending !== false)))
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    }
+
+    async function markUpcomingPaid(txId) {
+      const tx = transactions.find(x => x.id === txId);
+      if (!tx) return;
+      if (!confirm(`"${tx.desc}" (${formatCurrency(tx.amount)}) ödemesini onaylayıp gerçekleşmiş gidere çevirmek istiyor musunuz?`)) return;
+
+      const todayIso = getTodayIsoStr();
+      const rawDate = tx.date || todayIso;
+      const settledDate = rawDate > todayIso ? todayIso : rawDate;
+
+      if (isOfflineMode) {
+        const idx = transactions.findIndex(t => t.id === txId);
+        if (idx > -1) {
+          transactions[idx] = {
+            ...transactions[idx],
+            isPending: false,
+            date: settledDate,
+            updatedAt: new Date().toISOString()
+          };
+        }
+        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+        renderAll();
+        return;
+      }
+
+      await db.collection('households').doc(currentHouseholdId).collection('transactions').doc(txId).update({
+        isPending: false,
+        date: settledDate,
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    let notifiedUpcomingKeys = new Set();
 
     function triggerBrowserReminder(urgentList) {
       if (!('Notification' in window) || Notification.permission !== 'granted' || !urgentList.length) return;
@@ -2236,18 +1965,18 @@
       const bannerEl = document.getElementById('upcomingReminderBanner');
       if (!listEl) return;
 
-      const sorted = [...upcomingPayments].sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+      const sorted = getPendingFutureTransactions();
       const total = sorted.reduce((s, u) => s + Number(u.amount || 0), 0);
 
       if (countEl) countEl.textContent = String(sorted.length);
       if (totalEl) totalEl.textContent = formatCurrency(total);
 
-      const urgentItems = sorted.filter(u => getDayDiffFromToday(u.dueDate) <= 3);
+      const urgentItems = sorted.filter(u => getDayDiffFromToday(u.date) <= 3);
       if (bannerEl) {
         if (urgentItems.length > 0) {
-          const overdueCount = urgentItems.filter(u => getDayDiffFromToday(u.dueDate) < 0).length;
-          const todayCount = urgentItems.filter(u => getDayDiffFromToday(u.dueDate) === 0).length;
-          const soonCount = urgentItems.filter(u => getDayDiffFromToday(u.dueDate) > 0).length;
+          const overdueCount = urgentItems.filter(u => getDayDiffFromToday(u.date) < 0).length;
+          const todayCount = urgentItems.filter(u => getDayDiffFromToday(u.date) === 0).length;
+          const soonCount = urgentItems.filter(u => getDayDiffFromToday(u.date) > 0).length;
           const summaryParts = [];
           if (overdueCount > 0) summaryParts.push(`${overdueCount} gecikmiş`);
           if (todayCount > 0) summaryParts.push(`${todayCount} bugün`);
@@ -2280,44 +2009,41 @@
 
       if (emptyEl) emptyEl.classList.add('hidden');
       listEl.innerHTML = sorted.map(u => {
-        const dateStr = u.dueDate
-          ? new Date(u.dueDate).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
+        const dateStr = u.date
+          ? new Date(u.date).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
           : '-';
-        const diff = getDayDiffFromToday(u.dueDate);
-        let urgencyBadge = `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100/80 text-amber-800">📅 ${dateStr}</span>`;
-        let cardTone = 'border-slate-200/90 bg-slate-50/60 hover:bg-white';
+        const diff = getDayDiffFromToday(u.date);
+        let statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">⏳ ${diff} Gün Kaldı (${dateStr})</span>`;
+        let cardTone = 'border-emerald-200/90 bg-emerald-50/35 hover:bg-emerald-50/60';
 
         if (diff < 0) {
-          urgencyBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">⚠️ ${Math.abs(diff)} Gün Geçti (${dateStr})</span>`;
+          statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">⚠️ ${Math.abs(diff)} Gün Geçti (${dateStr})</span>`;
           cardTone = 'border-rose-200 bg-rose-50/40 hover:bg-rose-50/70';
         } else if (diff === 0) {
-          urgencyBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/90 text-amber-900">⏰ Bugün Son (${dateStr})</span>`;
+          statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/90 text-amber-900">⏰ Bugün Son (${dateStr})</span>`;
           cardTone = 'border-amber-300 bg-amber-50/50 hover:bg-amber-50/80';
         } else if (diff <= 3) {
-          urgencyBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">🔔 ${diff} Gün Kaldı (${dateStr})</span>`;
-          cardTone = 'border-indigo-200/90 bg-indigo-50/30 hover:bg-white';
+          statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">🔔 ${diff} Gün Kaldı (${dateStr})</span>`;
+          cardTone = 'border-amber-200 bg-amber-50/40 hover:bg-amber-50/70';
         }
 
         return `
           <div class="p-3 rounded-xl border ${cardTone} transition space-y-2">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="font-semibold text-xs text-slate-900 truncate">${u.title}</div>
+                <div class="font-semibold text-xs text-slate-900 truncate">${u.desc}</div>
                 <div class="flex flex-wrap items-center gap-1 mt-1">
-                  ${urgencyBadge}
+                  ${statusBadge}
                   <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600">${u.category || 'Gider'}</span>
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <div class="text-xs font-bold text-rose-600">${formatCurrency(u.amount)}</div>
+                <div class="text-xs font-bold text-emerald-700">${formatCurrency(u.amount)}</div>
                 <div class="text-[10px] text-slate-400">${u.addedBy || 'Ortak'}</div>
               </div>
             </div>
             <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between gap-1.5">
-              <div class="flex items-center gap-1">
-                <button type="button" onclick='openUpcomingModal(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="text-[11px] text-slate-400 hover:text-indigo-600 px-1 cursor-pointer">Düzenle</button>
-                <button type="button" onclick="deleteUpcomingPayment('${u.id}')" class="text-[11px] text-slate-400 hover:text-rose-600 px-1 cursor-pointer">Sil</button>
-              </div>
+              <span class="text-[10px] text-slate-500">Bekliyor</span>
               <button type="button" onclick="markUpcomingPaid('${u.id}')" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer">
                 ✓ Ödendi
               </button>
