@@ -1,1599 +1,721 @@
 <!DOCTYPE html>
-<!--
-  BÜTÇE DEFTERİ — Sürüm geçmişi
-  v1.0  İlk çalışan sürüm: harcama takibi, grafikler, Supabase + Google girişi, bulut kayıt
-  v1.1  Harcama düzenleme (kalem butonu), halka grafiği küçültüldü
-  v1.2  Gelir takibi: gider/gelir seçici, kalan hesabı (gelir - gider)
-        NOT: Bu sürüm için Supabase'de şu komut çalıştırıldı:
-        alter table harcamalar add column tur text not null default 'gider';
-  v1.3  Kendi kategorilerini yönetme (ekle/sil, varsayılanlar dahil)
-        NOT: Bu sürüm için Supabase'de "kategoriler" tablosu oluşturuldu.
-  v1.4  Bütçe limitleri: aylık toplam + kategori bazlı limit, aşınca uyarı
-        NOT: Bu sürüm için Supabase'de "limitler" tablosu oluşturuldu.
-  v1.5  Arama (açıklama/kategori) + Yıl özeti penceresi (Supabase değişikliği yok)
-        v1.5.1  Yıl özeti penceresi boş görünme hatası düzeltildi
-        v1.5.2  Yıl özeti penceresi kapatma (×) hatası düzeltildi
-  v1.6  Karanlık tema: tüm arayüz gece moduna çevrildi
-  v1.7  Tekrarlayan işlemler (kira, maaş): her ay otomatik oluşturma
-        NOT: harcamalar tablosuna sablon_id eklendi + "sablonlar" tablosu oluşturuldu.
-  v1.8  Kategoriler/limitler/tekrarlayanlar Ayarlar penceresine taşındı (sayfa kısaldı)
-  v1.9  İçerik genişletildi (geniş ekranlarda kenar boşlukları azaldı)
-  v2.0  4 sütunlu düzen: form, kategori dağılımı, son 6 ay, harcamalar yan yana
-  v2.1  Düzen: sol form, orta harcamalar, sağda grafikler alt alta (3 sütun)
-  v2.2  "Bu ayı temizle" butonu (onaylı, o ayın tüm kayıtlarını siler)
-  v2.3  Kategori filtresi + elle sürükleyerek sıralama
-        NOT: harcamalar tablosuna sira alanı eklendi (alter table ... add column sira).
-        v2.3.1  Sürükleme taşıma/kaydetme hatası düzeltildi
-  v2.4  Elle sıralama kaldırıldı; yerine hazır sıralama (tarih/tutar, artan/azalan)
-  v2.5  Tema seçimi: Gece, Gündüz, Okyanus, Kahve, Orman (Ayarlar'da)
-        v2.5.1  Tema renkleri daha canlı ve kontrastlı yapıldı
-  v2.6  Temalar sadeleşti: Gece, Gündüz, Prestij (altın vurgulu premium tema)
-  v2.7  Bugün ödemeleri hatırlatma kutusu + kaydettikten sonra "✓ Kaydedildi" onayı
--->
 <html lang="tr">
 <head>
-<meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Bütçe Defteri — Kişisel Harcama Takibi</title>
-<meta name="description" content="Harcamalarını kategorilere ayır, aylık dağılımını gör. Google hesabınla giriş yap, kayıtların her cihazdan erişilebilir olsun." />
-
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-
-<style>
-  @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
-
-  :root{
-    --murekkep:#F0F3F7; --ikincil:#8B94A3; --kagit:#0D0F14;
-    --yuzey:#171A21; --cizgi:#282D37; --kirmizi:#F0655D;
-    --girdi:#1C2028; --btn-yazi:#0D0F14;
-  }
-  body[data-tema="gunduz"]{
-    --murekkep:#1A1D24; --ikincil:#666E7A; --kagit:#F4F6F9;
-    --yuzey:#FFFFFF; --cizgi:#E2E6EC; --kirmizi:#D64545;
-    --girdi:#FFFFFF; --btn-yazi:#FFFFFF;
-  }
-  body[data-tema="prestij"]{
-    --murekkep:#EFE9DC; --ikincil:#9C917C; --kagit:#0C0B09;
-    --yuzey:#15130F; --cizgi:#2A2620; --kirmizi:#E0857A;
-    --girdi:#1A1712; --btn-yazi:#0C0B09;
-  }
-  /* Prestij: altın vurgu dokunuşları */
-  body[data-tema="prestij"] .buyuk{color:#D4AF6A}
-  body[data-tema="prestij"] .marka{color:#D4AF6A}
-  body[data-tema="prestij"] .kart h2,
-  body[data-tema="prestij"] .kat-baslik,
-  body[data-tema="prestij"] .ay-ad{color:#D4AF6A}
-  body[data-tema="prestij"] .btn{background:#D4AF6A;color:#0C0B09}
-  body[data-tema="prestij"] .btn:hover{background:#E4C384}
-  body[data-tema="prestij"] .tur-btn.aktif:not([data-tur="gelir"]){background:#D4AF6A;border-color:#D4AF6A;color:#0C0B09}
-  *{box-sizing:border-box}
-  body{
-    margin:0; background:var(--kagit); color:var(--murekkep);
-    font-family:'IBM Plex Sans',system-ui,sans-serif; -webkit-font-smoothing:antialiased;
-    padding:24px 18px 60px;
-  }
-  .govde{max-width:1440px;margin:0 auto}
-  .tutar{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
-  .etiket{font-family:'IBM Plex Mono',monospace;font-size:11px;letter-spacing:.12em;
-    text-transform:uppercase;color:var(--ikincil)}
-
-  /* Üst çubuk: oturum */
-  .ust{display:flex;justify-content:space-between;align-items:center;gap:12px;
-    flex-wrap:wrap;margin-bottom:22px}
-  .marka{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:17px;letter-spacing:-.02em}
-  .surum{font:400 11px 'IBM Plex Mono',monospace;color:var(--ikincil);letter-spacing:0;vertical-align:middle}
-  .oturum{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--ikincil)}
-  .avatar{width:26px;height:26px;border-radius:50%}
-  .gbtn{display:flex;align-items:center;gap:8px;background:var(--yuzey);
-    border:1px solid var(--cizgi);border-radius:3px;padding:8px 12px;
-    font:600 13px 'IBM Plex Sans',sans-serif;color:var(--murekkep);cursor:pointer}
-  .gbtn:hover{border-color:var(--murekkep)}
-  .baglanti{background:none;border:none;color:var(--ikincil);cursor:pointer;
-    font:13px 'IBM Plex Sans',sans-serif;text-decoration:underline}
-
-  .rozet{border-radius:3px;padding:9px 12px;font-size:13px;margin-bottom:18px}
-  .rozet.bilgi{background:var(--yuzey);border:1px solid var(--cizgi);color:var(--ikincil)}
-  .rozet.uyari{background:#2A1512;border:1px solid #5A2A22;color:#F0997B}
-
-  /* Kahraman */
-  .ay-satir{display:flex;align-items:center;gap:10px;margin-bottom:12px}
-  .ok{width:30px;height:30px;border:1px solid var(--cizgi);background:var(--yuzey);
-    border-radius:3px;cursor:pointer;font-size:14px}
-  .ok:hover{background:var(--murekkep);color:var(--btn-yazi);border-color:var(--murekkep)}
-  .ay-ad{font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:15px}
-  .buyuk{font-family:'Bricolage Grotesque',sans-serif;font-weight:800;
-    font-size:clamp(38px,7vw,58px);line-height:1;letter-spacing:-.03em;
-    font-variant-numeric:tabular-nums;margin:2px 0 0}
-  .alt-bilgi{display:flex;gap:22px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--ikincil)}
-  .alt-bilgi b{font-family:'IBM Plex Mono',monospace;color:var(--murekkep)}
-  .pozitif{color:#2F7A4E!important}
-  .negatif{color:var(--kirmizi)!important}
-  .limit-cubuk{position:relative;height:26px;border-radius:3px;overflow:hidden;
-    background:var(--yuzey);border:1px solid var(--cizgi);margin-top:12px}
-  .limit-dolu{position:absolute;inset:0 auto 0 0;background:#3A434C;transition:width .35s ease}
-  .limit-cubuk.yakin .limit-dolu{background:#9A6323}
-  .limit-cubuk.asildi .limit-dolu{background:#6E2B24}
-  .limit-metin{position:relative;z-index:1;display:flex;align-items:center;height:100%;
-    padding:0 10px;font:600 11px 'IBM Plex Mono',monospace;color:var(--murekkep)}
-  .limit-cubuk.asildi .limit-metin{color:#F0997B}
-  .limit-not{font-size:12px;color:var(--ikincil);margin:12px 0 4px}
-  .limit-input{width:80px;padding:6px 8px;border:1px solid var(--cizgi);border-radius:3px;
-    background:var(--girdi);font:14px 'IBM Plex Mono',monospace;color:var(--murekkep);text-align:right}
-  .limit-input:focus{outline:2px solid var(--murekkep);outline-offset:1px;background:var(--girdi)}
-  .limit-para{color:var(--ikincil);font-size:13px}
-  .limit-etiket{color:var(--ikincil);font-size:11px}
-  .sablon-form{margin-top:10px}
-  .sablon-form > input, .sablon-form select, .sablon-satir input{width:100%;box-sizing:border-box;
-    padding:9px 10px;border:1px solid var(--cizgi);border-radius:3px;background:var(--girdi);
-    font:14px 'IBM Plex Sans',sans-serif;color:var(--murekkep)}
-  .sablon-form > input{margin-bottom:8px}
-  .sablon-satir{display:flex;gap:8px;margin-bottom:8px}
-  .sablon-satir > *{flex:1}
-  .sablon-gun{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ikincil)}
-  .sablon-gun input{width:56px;flex:none;text-align:center}
-  .sablon-form .btn{margin-top:4px}
-  .arama-kutu{width:100%;box-sizing:border-box;padding:9px 10px;margin-bottom:8px;
-    border:1px solid var(--cizgi);border-radius:3px;background:var(--girdi);
-    font:14px 'IBM Plex Sans',sans-serif;color:var(--murekkep)}
-  .arama-kutu:focus{outline:2px solid var(--murekkep);outline-offset:1px;background:var(--girdi)}
-  .arama-sonuc{font:600 12px 'IBM Plex Mono',monospace;color:var(--ikincil);
-    padding:4px 0 8px;border-bottom:1px solid var(--cizgi);margin-bottom:6px}
-  .filtre-cubuk{display:flex;gap:8px;margin-bottom:10px}
-  .filtre-sec{flex:1;padding:8px 10px;border:1px solid var(--cizgi);border-radius:3px;
-    background:var(--girdi);color:var(--murekkep);font:13px 'IBM Plex Sans',sans-serif}
-  .filtre-btn{background:var(--girdi);border:1px solid var(--cizgi);border-radius:3px;
-    padding:8px 12px;font:600 13px 'IBM Plex Sans',sans-serif;color:var(--ikincil);cursor:pointer;white-space:nowrap}
-  .filtre-btn:hover{color:var(--murekkep);border-color:var(--murekkep)}
-  .filtre-btn.aktif{background:var(--murekkep);color:var(--btn-yazi);border-color:var(--murekkep)}
-  .tema-secenekler{display:flex;flex-wrap:wrap;gap:10px}
-  .tema-kutu{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:6px;
-    border:2px solid transparent;cursor:pointer;min-width:110px}
-  .tema-kutu.aktif{border-color:var(--murekkep)}
-  .tema-nokta{width:14px;height:14px;border-radius:50%;flex:none}
-  .tema-ad{font:600 13px 'IBM Plex Sans',sans-serif}
-  .yil-btn{margin-left:auto;background:var(--yuzey);border:1px solid var(--cizgi);
-    border-radius:3px;padding:7px 12px;font:600 13px 'IBM Plex Sans',sans-serif;
-    color:var(--murekkep);cursor:pointer}
-  .yil-btn:hover{background:var(--murekkep);color:var(--btn-yazi);border-color:var(--murekkep)}
-  .modal-katman{position:fixed;inset:0;background:rgba(22,24,29,.5);z-index:50;
-    display:none;align-items:flex-start;justify-content:center;padding:40px 16px;overflow-y:auto}
-  .modal-katman.acik{display:flex}
-  .modal{background:var(--kagit);border-radius:6px;padding:22px;max-width:560px;width:100%;
-    box-shadow:0 20px 60px rgba(0,0,0,.3)}
-  .modal-bas{display:flex;align-items:center;justify-content:space-between;gap:12px}
-  .modal-kapat{border:none;background:none;font-size:26px;line-height:1;cursor:pointer;
-    color:var(--ikincil);padding:0 4px}
-  .modal-kapat:hover{color:var(--murekkep)}
-
-  /* İmza: banknot şeridi */
-  .serit{display:flex;height:34px;border-radius:3px;overflow:hidden;margin-top:18px;
-    background:var(--yuzey);border:1px solid var(--cizgi)}
-  .dilim{transition:flex-grow .35s ease;min-width:2px;display:flex;align-items:center;
-    justify-content:center;color:#fff;font:600 10px 'IBM Plex Mono',monospace}
-  .serit-bos{display:flex;align-items:center;justify-content:center;width:100%;
-    font-size:12px;color:var(--ikincil)}
-  .anahtar{display:flex;flex-wrap:wrap;gap:12px;margin-top:10px;font-size:12px;color:var(--ikincil)}
-  .anahtar span{display:flex;align-items:center;gap:6px}
-  .nokta{width:8px;height:8px;border-radius:2px;display:inline-block}
-
-  .izgara{display:grid;grid-template-columns:340px minmax(0,1fr) 350px;gap:18px;align-items:start;margin-top:26px}
-  @media(max-width:1080px){.izgara{grid-template-columns:1fr 1fr}}
-  @media(max-width:640px){.izgara{grid-template-columns:1fr}}
-  .sag-sutun{display:flex;flex-direction:column;gap:18px}
-
-  .kart{background:var(--yuzey);border:1px solid var(--cizgi);border-radius:4px;padding:18px}
-  .kart + .kart{margin-top:18px}
-  .kart h2{font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:15px;margin:0 0 14px}
-  .kat-baslik{font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:15px;
-    cursor:pointer;list-style:none;user-select:none}
-  .kat-baslik::before{content:'▸ ';color:var(--ikincil);font-size:12px}
-  details[open] .kat-baslik::before{content:'▾ '}
-  .kat-liste{margin:14px 0 10px}
-  .kat-satir{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--cizgi)}
-  .kat-satir:first-child{border-top:none}
-  .kat-ad{flex:1;font-size:14px}
-  .kat-sil{border:none;background:none;cursor:pointer;color:var(--ikincil);font-size:16px;padding:2px 6px}
-  .kat-sil:hover{color:var(--kirmizi)}
-  .kat-ekle{display:flex;gap:8px;align-items:center;margin-top:8px}
-  .kat-ekle input[type="text"],.kat-ekle #katAd{flex:1;padding:9px 10px;border:1px solid var(--cizgi);
-    border-radius:3px;background:var(--girdi);font:14px 'IBM Plex Sans',sans-serif;color:var(--murekkep)}
-  .kat-ekle input[type="color"]{width:38px;height:38px;padding:2px;border:1px solid var(--cizgi);
-    border-radius:3px;background:var(--yuzey);cursor:pointer;flex:none}
-
-  .alan{margin-bottom:12px}
-  .tur-secici{display:flex;gap:6px;margin-bottom:14px}
-  .tur-btn{flex:1;padding:9px;border:1px solid var(--cizgi);border-radius:3px;
-    background:var(--yuzey);color:var(--ikincil);cursor:pointer;
-    font:600 13px 'IBM Plex Sans',sans-serif}
-  .tur-btn:hover{border-color:var(--murekkep)}
-  .tur-btn.aktif{background:var(--murekkep);color:var(--btn-yazi);border-color:var(--murekkep)}
-  .tur-btn.aktif[data-tur="gelir"]{background:#2F7A4E;border-color:#2F7A4E;color:#fff}
-  .alan label{display:block;margin-bottom:5px}
-  .alan input,.alan select{width:100%;padding:9px 10px;border:1px solid var(--cizgi);
-    border-radius:3px;background:var(--girdi);font:14px 'IBM Plex Sans',sans-serif;color:var(--murekkep)}
-  .alan input:focus,.alan select:focus{outline:2px solid var(--murekkep);outline-offset:1px;background:var(--girdi)}
-  #tutar{font:600 20px 'IBM Plex Mono',monospace}
-  .btn{width:100%;padding:11px;border:none;border-radius:3px;background:var(--murekkep);
-    color:var(--btn-yazi);cursor:pointer;font:600 14px 'IBM Plex Sans',sans-serif}
-  .btn:hover{background:#fff}
-  .btn.kaydedildi{background:#2F7A4E;color:#fff}
-  .btn-vazgec{width:100%;padding:10px;margin-top:8px;border:1px solid var(--cizgi);
-    border-radius:3px;background:var(--yuzey);color:var(--ikincil);cursor:pointer;
-    font:500 13px 'IBM Plex Sans',sans-serif}
-  .btn-vazgec:hover{color:var(--murekkep);border-color:var(--murekkep)}
-  .hata{color:var(--kirmizi);font-size:12px;margin:8px 0 0}
-
-  .liste-bas{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-  .csv{background:none;border:1px solid var(--cizgi);border-radius:3px;padding:5px 10px;
-    font:12px 'IBM Plex Sans',sans-serif;color:var(--ikincil);cursor:pointer}
-  .csv:hover{color:var(--murekkep);border-color:var(--murekkep)}
-  .csv-tehlike:hover{color:var(--kirmizi);border-color:var(--kirmizi)}
-
-  .gun{font-size:12px;color:var(--ikincil);margin:16px 0 6px}
-  .satir{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--cizgi)}
-  .renk{width:3px;height:26px;border-radius:2px;flex:none}
-  .ad{flex:1;min-width:0}
-  .ad strong{display:block;font-size:14px;font-weight:500}
-  .ad small{color:var(--ikincil);font-size:12px}
-  .satir .tutar{font-size:14px;font-weight:600}
-  .sil{border:none;background:none;cursor:pointer;color:transparent;font-size:16px;padding:4px}
-  .satir:hover .sil{color:var(--ikincil)}
-  .sil:hover{color:var(--kirmizi)}
-  .duzenle{border:none;background:none;cursor:pointer;color:transparent;font-size:14px;padding:4px}
-  .satir:hover .duzenle{color:var(--ikincil)}
-  .duzenle:hover{color:var(--murekkep)}
-
-  .bos{text-align:center;padding:34px 12px;color:var(--ikincil);font-size:14px}
-  .hero-satir{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}
-  .hero-sol{flex:none}
-  .hatirlatma{flex:1;max-width:420px;background:var(--yuzey);border:1px solid var(--cizgi);
-    border-radius:6px;padding:14px 16px;margin-top:4px}
-  .hatirlatma-bas{display:flex;align-items:center;gap:7px;font:600 13px 'IBM Plex Sans',sans-serif;
-    color:var(--murekkep);margin-bottom:10px}
-  .hatirlatma-satir{display:flex;align-items:center;gap:8px;padding:6px 0;
-    border-top:1px solid var(--cizgi);font-size:13px}
-  .hatirlatma-satir:first-of-type{border-top:none}
-  .hatirlatma-satir .ad2{flex:1}
-  .hatirlatma-satir .tut{font-family:'IBM Plex Mono',monospace;font-weight:600}
-  @media(max-width:760px){.hero-satir{flex-direction:column}.hatirlatma{max-width:none;width:100%}}
-  .bos strong{display:block;color:var(--murekkep);margin-bottom:4px;font-size:15px}
-  .grafikler{display:block}
-  #halkaListe{margin-top:14px}
-  #halkaGrafik{max-width:200px;max-height:200px;margin:0 auto;display:block}
-  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
-</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EvBütçe Pro — Kişisel & Ev Bütçe Yönetimi</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    .glass-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 1rem; box-shadow: 0 1px 3px rgba(0,0,0,0.04); }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+  </style>
 </head>
-<body>
-<div class="govde">
+<body class="text-slate-800 antialiased">
 
-  <!-- ══════════════════════════════════════════════════════════
-       BURAYI DOLDUR — Supabase bilgileri (şablonun 7. adımı)
-       Boş bırakırsan program yine çalışır, ama kayıtlar sadece
-       bu cihazda kalır (Google girişi kapalı olur).
-       ══════════════════════════════════════════════════════════ -->
-  <script>
-    const SUPABASE_URL = 'https://mqkxzkldgrsbjlraxelq.supabase.co';
-    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1xa3h6a2xkZ3JzYmpscmF4ZWxxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxNjEwMTQsImV4cCI6MjA5OTczNzAxNH0.H13V0njMvbsjTo9Of0bbv_bKajUOQ3IfWXGGZHW4YF0';
-  </script>
-
-  <div class="ust">
-    <div class="marka">Bütçe Defteri <span class="surum">v2.7</span></div>
-    <div class="oturum" id="oturum"></div>
-  </div>
-
-  <div id="rozet"></div>
-
-  <div class="ay-satir">
-    <button class="ok" id="geri" aria-label="Önceki ay">←</button>
-    <button class="ok" id="ileri" aria-label="Sonraki ay">→</button>
-    <span class="ay-ad" id="ayAd"></span>
-    <button class="yil-btn" id="yilOzetBtn">Yıl özeti</button>
-    <button class="yil-btn" id="ayarBtn" style="margin-left:8px">⚙ Ayarlar</button>
-  </div>
-
-  <div class="hero-satir">
-    <div class="hero-sol">
-      <div class="etiket">Bu ay harcanan</div>
-      <p class="buyuk" id="toplam">₺0,00</p>
-      <div class="alt-bilgi" id="ozet"></div>
-    </div>
-    <div class="hatirlatma" id="hatirlatma" hidden></div>
-  </div>
-  <div class="limit-cubuk" id="limitUyari" hidden></div>
-
-  <div class="serit" id="serit"></div>
-  <div class="anahtar" id="anahtar"></div>
-
-  <div class="izgara">
-    <div class="kart">
-      <h2 id="formBaslik">Harcama ekle</h2>
-      <div class="tur-secici">
-        <button type="button" class="tur-btn aktif" data-tur="gider" id="turGider">Gider</button>
-        <button type="button" class="tur-btn" data-tur="gelir" id="turGelir">Gelir</button>
-      </div>
-      <div class="alan">
-        <label class="etiket" for="tutar">Tutar (₺)</label>
-        <input id="tutar" inputmode="decimal" placeholder="0,00" />
-      </div>
-      <div class="alan" id="kategoriAlan">
-        <label class="etiket" for="kategori">Kategori</label>
-        <select id="kategori"></select>
-      </div>
-      <div class="alan">
-        <label class="etiket" for="aciklama">Açıklama</label>
-        <input id="aciklama" placeholder="Örn. haftalık market" />
-      </div>
-      <div class="alan">
-        <label class="etiket" for="tarih">Tarih</label>
-        <input id="tarih" type="date" />
-      </div>
-      <button class="btn" id="ekle">Harcamayı kaydet</button>
-      <button class="btn-vazgec" id="vazgec" hidden>Vazgeç</button>
-      <p class="hata" id="formHata" hidden></p>
-    </div>
-
-    <div class="kart">
-      <div class="liste-bas">
-        <h2 style="margin:0">Harcamalar</h2>
-        <div style="display:flex;gap:8px">
-          <button class="csv" id="csv">CSV indir</button>
-          <button class="csv csv-tehlike" id="ayTemizle">Bu ayı temizle</button>
-        </div>
-      </div>
-      <input id="arama" class="arama-kutu" placeholder="Açıklama veya kategoride ara…" />
-      <div class="filtre-cubuk">
-        <select id="filtreKat" class="filtre-sec"></select>
-        <select id="siralama" class="filtre-sec">
-          <option value="yeni">En yeni önce</option>
-          <option value="eski">En eski önce</option>
-          <option value="tutar-azalan">Tutar (yüksek→düşük)</option>
-          <option value="tutar-artan">Tutar (düşük→yüksek)</option>
-        </select>
-      </div>
-      <div id="liste"></div>
-    </div>
-
-    <div class="sag-sutun">
-      <div class="kart">
-        <h2>Kategori dağılımı</h2>
-        <div class="grafikler">
-          <canvas id="halkaGrafik"></canvas>
-          <div id="halkaListe"></div>
+  <!-- Üst Menü -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center font-bold text-lg shadow-sm">₺</div>
+        <div>
+          <h1 class="font-bold text-slate-900 leading-tight text-base sm:text-lg">EvBütçe <span class="text-indigo-600">Pro</span></h1>
+          <p class="text-[11px] text-slate-500 hidden sm:block">Akıllı Gelir, Gider &amp; Tasarruf Kontrolü</p>
         </div>
       </div>
 
-      <div class="kart">
-        <h2>Son 6 ay</h2>
-        <canvas id="trendGrafik" height="150"></canvas>
+      <!-- Ay Seçici -->
+      <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <button id="prevMonthBtn" class="p-1.5 rounded-lg hover:bg-white text-slate-600 transition" title="Önceki Ay">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+        </button>
+        <input type="month" id="monthPicker" class="bg-transparent text-xs sm:text-sm font-semibold text-slate-800 focus:outline-none px-1 cursor-pointer" />
+        <button id="nextMonthBtn" class="p-1.5 rounded-lg hover:bg-white text-slate-600 transition" title="Sonraki Ay">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+        </button>
       </div>
-    </div>
-  </div>
-</div>
 
-<!-- Ayarlar penceresi -->
-<div class="modal-katman" id="ayarModal">
-  <div class="modal">
-    <div class="modal-bas">
-      <span class="ay-ad">Ayarlar</span>
-      <button class="modal-kapat" id="ayarKapat" aria-label="Kapat">×</button>
-    </div>
-
-    <div class="kart" style="margin-top:14px">
-      <h2 style="font-family:'Bricolage Grotesque',sans-serif;font-weight:500;font-size:15px;margin:0 0 12px">Tema</h2>
-      <div class="tema-secenekler" id="temaSecenekler"></div>
-    </div>
-
-    <div class="kart" style="margin-top:14px">
-      <details open>
-        <summary class="kat-baslik">Kategorileri yönet</summary>
-        <div id="katListe" class="kat-liste"></div>
-        <div class="kat-ekle">
-          <input id="katAd" placeholder="Yeni kategori adı" />
-          <input id="katRenk" type="color" value="#2F7A4E" title="Renk seç" />
-          <button class="btn" id="katEkleBtn" style="width:auto;padding:9px 14px">Ekle</button>
-        </div>
-      </details>
-    </div>
-
-    <div class="kart" style="margin-top:14px">
-      <details>
-        <summary class="kat-baslik">Bütçe limitleri</summary>
-        <p class="limit-not">Boş bırakırsan limit yok. Limit aştığında uyarı gösterilir.</p>
-        <div id="limitListe" class="kat-liste"></div>
-      </details>
-    </div>
-
-    <div class="kart" style="margin-top:14px">
-      <details>
-        <summary class="kat-baslik">Tekrarlayan işlemler</summary>
-        <p class="limit-not">Kira, maaş gibi her ay tekrar edenler. Bir kez tanımla, her ay otomatik eklensin.</p>
-        <div id="sablonListe" class="kat-liste"></div>
-        <div class="sablon-form">
-          <input id="sabAd" placeholder="Ad (örn. Kira)" />
-          <div class="sablon-satir">
-            <input id="sabTutar" inputmode="decimal" placeholder="Tutar" />
-            <select id="sabTur">
-              <option value="gider">Gider</option>
-              <option value="gelir">Gelir</option>
-            </select>
+      <!-- Aksiyonlar -->
+      <div class="flex items-center gap-2">
+        <button onclick="openBudgetModal()" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition">
+          Limitler
+        </button>
+        <div class="relative">
+          <button onclick="toggleExportMenu()" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition flex items-center gap-1">
+            Yedekle
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="exportMenu" class="hidden absolute right-0 mt-2 w-48 bg-white rounded-xl shadow-lg border border-slate-200 py-1.5 z-40 text-sm">
+            <button onclick="exportCSV()" class="w-full text-left px-4 py-2 hover:bg-slate-50 text-slate-700">Excel (CSV) İndir</button>
+            <button onclick="exportJSON()" class="w-full text-left px-4 py-2 hover:bg-slate-50 text-slate-700">JSON Yedeği İndir</button>
+            <label class="w-full block text-left px-4 py-2 hover:bg-slate-50 text-slate-700 cursor-pointer">
+              JSON Yedeği Yükle
+              <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+            </label>
+            <hr class="my-1 border-slate-100">
+            <button onclick="loadDemoData()" class="w-full text-left px-4 py-2 hover:bg-indigo-50 text-indigo-600 font-medium">Örnek Veri Yükle</button>
           </div>
-          <div class="sablon-satir">
-            <select id="sabKategori"></select>
-            <div class="sablon-gun">
-              <span>Ayın</span>
-              <input id="sabGun" type="number" min="1" max="31" value="1" />
-              <span>günü</span>
+        </div>
+        <button onclick="openTxModal()" class="px-3.5 py-2 text-xs sm:text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-sm transition flex items-center gap-1.5">
+          <span>+ Kayıt Ekle</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Ana İçerik -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- KPI Kartları -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="glass-card p-5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Toplam Gelir</span>
+          <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">↑</span>
+        </div>
+        <div id="kpiIncome" class="mt-3 text-2xl font-bold text-slate-900">₺0,00</div>
+        <p id="kpiIncomeSub" class="mt-1 text-xs text-slate-500">Bu ayki gelir toplamı</p>
+      </div>
+
+      <div class="glass-card p-5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Toplam Gider</span>
+          <span class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold">↓</span>
+        </div>
+        <div id="kpiExpense" class="mt-3 text-2xl font-bold text-slate-900">₺0,00</div>
+        <p id="kpiExpenseSub" class="mt-1 text-xs text-slate-500">Bu ayki harcama toplamı</p>
+      </div>
+
+      <div class="glass-card p-5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Net Bakiye / Tasarruf</span>
+          <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">∑</span>
+        </div>
+        <div id="kpiBalance" class="mt-3 text-2xl font-bold text-slate-900">₺0,00</div>
+        <p id="kpiBalanceSub" class="mt-1 text-xs text-slate-500">Gelir - Gider farkı</p>
+      </div>
+
+      <div class="glass-card p-5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Tasarruf Oranı</span>
+          <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center font-bold">%</span>
+        </div>
+        <div id="kpiSavingsRate" class="mt-3 text-2xl font-bold text-slate-900">%0</div>
+        <div class="mt-2 w-full bg-slate-100 rounded-full h-1.5">
+          <div id="kpiSavingsBar" class="bg-indigo-600 h-1.5 rounded-full transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grafikler -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Kategori Dağılımı -->
+      <div class="glass-card p-5 lg:col-span-5 flex flex-col justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">Gider Dağılımı</h2>
+          <p class="text-xs text-slate-500">Seçili aydaki kategori bazlı harcama oranları</p>
+        </div>
+        <div class="relative h-64 my-4 flex items-center justify-center">
+          <canvas id="categoryChart"></canvas>
+          <div id="noExpenseMsg" class="hidden text-center text-sm text-slate-400">Bu ay henüz gider kaydı bulunmuyor.</div>
+        </div>
+        <div id="categoryLegend" class="grid grid-cols-2 gap-2 text-xs"></div>
+      </div>
+
+      <!-- 6 Aylık Trend -->
+      <div class="glass-card p-5 lg:col-span-7 flex flex-col justify-between">
+        <div>
+          <h2 class="text-base font-bold text-slate-900">6 Aylık Gelir &amp; Gider Trendi</h2>
+          <p class="text-xs text-slate-500">Aylık finansal performans karşılaştırması</p>
+        </div>
+        <div class="relative h-72 mt-4">
+          <canvas id="trendChart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Kategori Bütçe Limitleri & Son İşlemler -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Bütçe Limit Durumu -->
+      <div class="glass-card p-5 lg:col-span-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Kategori Limit Takibi</h2>
+            <p class="text-xs text-slate-500">Aylık hedef bütçe kullanım durumunuz</p>
+          </div>
+          <button onclick="openBudgetModal()" class="text-xs font-semibold text-indigo-600 hover:text-indigo-700">Düzenle</button>
+        </div>
+        <div id="budgetProgressList" class="space-y-3.5 max-h-[420px] overflow-y-auto pr-1"></div>
+      </div>
+
+      <!-- İşlem Listesi -->
+      <div class="glass-card p-5 lg:col-span-7 flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Hesap Hareketleri</h2>
+            <p class="text-xs text-slate-500">Seçili aya ait tüm gelir ve gider kayıtları</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <select id="filterType" onchange="renderAll()" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none">
+              <option value="all">Tümü</option>
+              <option value="income">Sadece Gelirler</option>
+              <option value="expense">Sadece Giderler</option>
+            </select>
+            <input type="text" id="searchInput" oninput="renderAll()" placeholder="Açıklama ara..." class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none w-36 sm:w-44" />
+          </div>
+        </div>
+
+        <div class="overflow-x-auto flex-1">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 text-[11px] font-semibold uppercase text-slate-400">
+                <th class="py-2.5 px-2">Tarih</th>
+                <th class="py-2.5 px-2">Kategori</th>
+                <th class="py-2.5 px-2">Açıklama</th>
+                <th class="py-2.5 px-2 text-right">Tutar</th>
+                <th class="py-2.5 px-2 text-right">İşlem</th>
+              </tr>
+            </thead>
+            <tbody id="txTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+          </table>
+          <div id="emptyTxMsg" class="hidden py-12 text-center text-sm text-slate-400">
+            Kayıt bulunamadı. Sağ üstteki <strong>+ Kayıt Ekle</strong> butonunu kullanarak başlayabilirsiniz.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Kayıt Ekleme / Düzenleme Modalı -->
+  <div id="txModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between mb-4">
+        <h3 id="txModalTitle" class="text-lg font-bold text-slate-900">Yeni Kayıt Ekle</h3>
+        <button onclick="closeTxModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+      </div>
+      <form id="txForm" onsubmit="saveTransaction(event)" class="space-y-4">
+        <input type="hidden" id="txId" />
+        <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+          <button type="button" id="typeExpenseBtn" onclick="setTxType('expense')" class="py-2 text-sm font-semibold rounded-lg bg-white text-rose-600 shadow-xs transition">Gider (-)</button>
+          <button type="button" id="typeIncomeBtn" onclick="setTxType('income')" class="py-2 text-sm font-semibold rounded-lg text-slate-600 transition">Gelir (+)</button>
+        </div>
+        <input type="hidden" id="txType" value="expense" />
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tutar (₺)</label>
+          <input type="number" id="txAmount" step="0.01" min="0.01" required placeholder="0.00" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-base font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori</label>
+            <select id="txCategory" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Tarih</label>
+            <input type="date" id="txDate" required class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Açıklama</label>
+          <input type="text" id="txDesc" required placeholder="Örn: Haftalık market alışverişi" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeTxModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">İptal</button>
+          <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm">Kaydet</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Bütçe Limitleri Modalı -->
+  <div id="budgetModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-lg font-bold text-slate-900">Aylık Kategori Limitleri</h3>
+        <button onclick="closeBudgetModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none">&times;</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4">Her gider kategorisi için aylık maksimum hedef tutarı (₺) belirleyin.</p>
+      <form id="budgetForm" onsubmit="saveBudgets(event)" class="space-y-3 max-h-80 overflow-y-auto pr-1"></form>
+      <div class="flex justify-end gap-2 pt-4 mt-2 border-t border-slate-100">
+        <button type="button" onclick="closeBudgetModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl">İptal</button>
+        <button type="submit" form="budgetForm" class="px-5 py-2 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm">Limitleri Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const EXPENSE_CATEGORIES = [
+      { name: 'Konut & Kira', color: '#4f46e5' },
+      { name: 'Market & Gıda', color: '#10b981' },
+      { name: 'Faturalar & Abonelik', color: '#f59e0b' },
+      { name: 'Ulaşım & Yakıt', color: '#0ea5e9' },
+      { name: 'Sağlık & Spor', color: '#ec4899' },
+      { name: 'Giyim & Kişisel', color: '#8b5cf6' },
+      { name: 'Yeme-İçme & Sosyal', color: '#f97316' },
+      { name: 'Eğitim & Çocuk', color: '#14b8a6' },
+      { name: 'Diğer Giderler', color: '#64748b' }
+    ];
+
+    const INCOME_CATEGORIES = [
+      'Maaş',
+      'Ek Gelir / Freelance',
+      'Yatırım / Kira Geliri',
+      'Prim / İkramiye',
+      'Diğer Gelirler'
+    ];
+
+    const STORAGE_KEY_TX = 'evbutce_pro_transactions_v1';
+    const STORAGE_KEY_BUDGETS = 'evbutce_pro_budgets_v1';
+
+    let transactions = JSON.parse(localStorage.getItem(STORAGE_KEY_TX) || '[]');
+    let budgets = JSON.parse(localStorage.getItem(STORAGE_KEY_BUDGETS) || '{}');
+    let categoryChartInstance = null;
+    let trendChartInstance = null;
+
+    // Varsayılan limitler
+    if (Object.keys(budgets).length === 0) {
+      budgets = {
+        'Konut & Kira': 25000,
+        'Market & Gıda': 12000,
+        'Faturalar & Abonelik': 4500,
+        'Ulaşım & Yakıt': 5000,
+        'Sağlık & Spor': 3000,
+        'Giyim & Kişisel': 4000,
+        'Yeme-İçme & Sosyal': 5000,
+        'Eğitim & Çocuk': 3000,
+        'Diğer Giderler': 2500
+      };
+      localStorage.setItem(STORAGE_KEY_BUDGETS, JSON.stringify(budgets));
+    }
+
+    // Başlangıç ayı (bugün)
+    const today = new Date();
+    const currentMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+    const monthPicker = document.getElementById('monthPicker');
+    monthPicker.value = currentMonthStr;
+
+    // İlk açılışta veri yoksa örnek veri yükle
+    if (transactions.length === 0) {
+      seedInitialData(false);
+    }
+
+    monthPicker.addEventListener('change', renderAll);
+    document.getElementById('prevMonthBtn').addEventListener('click', () => changeMonth(-1));
+    document.getElementById('nextMonthBtn').addEventListener('click', () => changeMonth(1));
+
+    document.addEventListener('click', (e) => {
+      const menu = document.getElementById('exportMenu');
+      if (!e.target.closest('.relative')) menu.classList.add('hidden');
+    });
+
+    function changeMonth(delta) {
+      const [y, m] = monthPicker.value.split('-').map(Number);
+      const d = new Date(y, m - 1 + delta, 1);
+      monthPicker.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      renderAll();
+    }
+
+    function formatCurrency(val) {
+      return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(val || 0);
+    }
+
+    function saveStorage() {
+      localStorage.setItem(STORAGE_KEY_TX, JSON.stringify(transactions));
+      localStorage.setItem(STORAGE_KEY_BUDGETS, JSON.stringify(budgets));
+    }
+
+    function seedInitialData(confirmNeeded = true) {
+      if (confirmNeeded && !confirm('Mevcut verilerin üzerine örnek veri eklensin mi?')) return;
+      const [y, m] = monthPicker.value.split('-').map(Number);
+      const samples = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(y, m - 1 - i, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        samples.push(
+          { id: crypto.randomUUID(), type: 'income', amount: 65000, category: 'Maaş', date: `${ym}-01`, desc: 'Aylık Maaş Ödemesi' },
+          { id: crypto.randomUUID(), type: 'income', amount: i % 2 === 0 ? 8500 : 4000, category: 'Ek Gelir / Freelance', date: `${ym}-12`, desc: 'Proje Danışmanlık Geliri' },
+          { id: crypto.randomUUID(), type: 'expense', amount: 22000, category: 'Konut & Kira', date: `${ym}-03`, desc: 'Kira & Aidat Ödemesi' },
+          { id: crypto.randomUUID(), type: 'expense', amount: 9200 + (i * 450), category: 'Market & Gıda', date: `${ym}-08`, desc: 'Aylık Mutfak & Market Alışverişi' },
+          { id: crypto.randomUUID(), type: 'expense', amount: 3400 + (i * 150), category: 'Faturalar & Abonelik', date: `${ym}-10`, desc: 'Elektrik, Su, Doğalgaz & İnternet' },
+          { id: crypto.randomUUID(), type: 'expense', amount: 4100, category: 'Ulaşım & Yakıt', date: `${ym}-15`, desc: 'Akaryakıt & Ulaşım' },
+          { id: crypto.randomUUID(), type: 'expense', amount: 3200 + (i * 300), category: 'Yeme-İçme & Sosyal', date: `${ym}-20`, desc: 'Hafta Sonu Dışarıda Yemek' }
+        );
+      }
+      transactions = [...transactions, ...samples];
+      saveStorage();
+      renderAll();
+    }
+
+    function loadDemoData() {
+      document.getElementById('exportMenu').classList.add('hidden');
+      seedInitialData(true);
+    }
+
+    // Modal İşlemleri
+    function openTxModal(editTx = null) {
+      document.getElementById('txModal').classList.remove('hidden');
+      if (editTx) {
+        document.getElementById('txModalTitle').textContent = 'Kaydı Düzenle';
+        document.getElementById('txId').value = editTx.id;
+        setTxType(editTx.type);
+        document.getElementById('txAmount').value = editTx.amount;
+        document.getElementById('txCategory').value = editTx.category;
+        document.getElementById('txDate').value = editTx.date;
+        document.getElementById('txDesc').value = editTx.desc;
+      } else {
+        document.getElementById('txModalTitle').textContent = 'Yeni Kayıt Ekle';
+        document.getElementById('txForm').reset();
+        document.getElementById('txId').value = '';
+        setTxType('expense');
+        const defaultDay = String(today.getDate()).padStart(2, '0');
+        document.getElementById('txDate').value = `${monthPicker.value}-${defaultDay}`;
+      }
+    }
+
+    function closeTxModal() {
+      document.getElementById('txModal').classList.add('hidden');
+    }
+
+    function setTxType(type) {
+      document.getElementById('txType').value = type;
+      const expBtn = document.getElementById('typeExpenseBtn');
+      const incBtn = document.getElementById('typeIncomeBtn');
+      const catSelect = document.getElementById('txCategory');
+
+      if (type === 'expense') {
+        expBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-rose-600 shadow-xs transition';
+        incBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        catSelect.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+      } else {
+        incBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-emerald-600 shadow-xs transition';
+        expBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        catSelect.innerHTML = INCOME_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+      }
+    }
+
+    function saveTransaction(e) {
+      e.preventDefault();
+      const id = document.getElementById('txId').value;
+      const item = {
+        id: id || crypto.randomUUID(),
+        type: document.getElementById('txType').value,
+        amount: parseFloat(document.getElementById('txAmount').value),
+        category: document.getElementById('txCategory').value,
+        date: document.getElementById('txDate').value,
+        desc: document.getElementById('txDesc').value.trim()
+      };
+
+      if (id) {
+        const idx = transactions.findIndex(t => t.id === id);
+        if (idx > -1) transactions[idx] = item;
+      } else {
+        transactions.push(item);
+      }
+
+      monthPicker.value = item.date.slice(0, 7);
+      saveStorage();
+      closeTxModal();
+      renderAll();
+    }
+
+    function deleteTransaction(id) {
+      if (!confirm('Bu kaydı silmek istediğinize emin misiniz?')) return;
+      transactions = transactions.filter(t => t.id !== id);
+      saveStorage();
+      renderAll();
+    }
+
+    // Bütçe Limit Modalı
+    function openBudgetModal() {
+      const form = document.getElementById('budgetForm');
+      form.innerHTML = EXPENSE_CATEGORIES.map(cat => `
+        <div class="flex items-center justify-between gap-3">
+          <label class="text-sm font-medium text-slate-700 flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${cat.color}"></span>
+            ${cat.name}
+          </label>
+          <input type="number" name="${cat.name}" min="0" step="100" value="${budgets[cat.name] || 0}"
+            class="w-32 px-3 py-1.5 border border-slate-300 rounded-lg text-sm text-right font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+        </div>
+      `).join('');
+      document.getElementById('budgetModal').classList.remove('hidden');
+    }
+
+    function closeBudgetModal() {
+      document.getElementById('budgetModal').classList.add('hidden');
+    }
+
+    function saveBudgets(e) {
+      e.preventDefault();
+      const inputs = document.querySelectorAll('#budgetForm input');
+      inputs.forEach(inp => {
+        budgets[inp.name] = parseFloat(inp.value) || 0;
+      });
+      saveStorage();
+      closeBudgetModal();
+      renderAll();
+    }
+
+    // Dışa / İçe Aktarma
+    function toggleExportMenu() {
+      document.getElementById('exportMenu').classList.toggle('hidden');
+    }
+
+    function exportCSV() {
+      document.getElementById('exportMenu').classList.add('hidden');
+      const headers = ['Tarih', 'Tür', 'Kategori', 'Açıklama', 'Tutar (TRY)'];
+      const rows = transactions.map(t => [
+        t.date,
+        t.type === 'income' ? 'Gelir' : 'Gider',
+        `"${t.category}"`,
+        `"${t.desc.replace(/"/g, '""')}"`,
+        t.type === 'income' ? t.amount : -t.amount
+      ]);
+      const csvContent = '﻿' + [headers.join(';'), ...rows.map(r => r.join(';'))].join('
+');
+      downloadFile(csvContent, `EvButce_${monthPicker.value}.csv`, 'text/csv;charset=utf-8;');
+    }
+
+    function exportJSON() {
+      document.getElementById('exportMenu').classList.add('hidden');
+      const payload = JSON.stringify({ transactions, budgets }, null, 2);
+      downloadFile(payload, `EvButce_Yedek_${monthPicker.value}.json`, 'application/json');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const data = JSON.parse(e.target.result);
+          if (Array.isArray(data.transactions)) transactions = data.transactions;
+          if (data.budgets) budgets = data.budgets;
+          saveStorage();
+          renderAll();
+          alert('Yedek başarıyla yüklendi!');
+        } catch {
+          alert('Geçersiz JSON dosyası.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function downloadFile(content, filename, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Render İşlemleri
+    function renderAll() {
+      const selectedMonth = monthPicker.value;
+      const monthTx = transactions.filter(t => t.date.startsWith(selectedMonth));
+
+      const totalIncome = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+      const totalExpense = monthTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+      const netBalance = totalIncome - totalExpense;
+      const savingsRate = totalIncome > 0 ? Math.max(0, Math.round((netBalance / totalIncome) * 100)) : 0;
+
+      // KPI Güncelleme
+      document.getElementById('kpiIncome').textContent = formatCurrency(totalIncome);
+      document.getElementById('kpiExpense').textContent = formatCurrency(totalExpense);
+      const balEl = document.getElementById('kpiBalance');
+      balEl.textContent = formatCurrency(netBalance);
+      balEl.className = `mt-3 text-2xl font-bold ${netBalance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+      document.getElementById('kpiSavingsRate').textContent = `%${savingsRate}`;
+      document.getElementById('kpiSavingsBar').style.width = `${Math.min(100, savingsRate)}%`;
+
+      renderCategoryChart(monthTx);
+      renderTrendChart(selectedMonth);
+      renderBudgetLimits(monthTx);
+      renderTable(monthTx);
+    }
+
+    function renderCategoryChart(monthTx) {
+      const expenses = monthTx.filter(t => t.type === 'expense');
+      const canvas = document.getElementById('categoryChart');
+      const noMsg = document.getElementById('noExpenseMsg');
+      const legendEl = document.getElementById('categoryLegend');
+
+      if (categoryChartInstance) categoryChartInstance.destroy();
+
+      if (expenses.length === 0) {
+        canvas.classList.add('hidden');
+        noMsg.classList.remove('hidden');
+        legendEl.innerHTML = '';
+        return;
+      }
+
+      canvas.classList.remove('hidden');
+      noMsg.classList.add('hidden');
+
+      const grouped = EXPENSE_CATEGORIES.map(cat => ({
+        name: cat.name,
+        color: cat.color,
+        total: expenses.filter(e => e.category === cat.name).reduce((s, e) => s + e.amount, 0)
+      })).filter(x => x.total > 0).sort((a, b) => b.total - a.total);
+
+      categoryChartInstance = new Chart(canvas, {
+        type: 'doughnut',
+        data: {
+          labels: grouped.map(g => g.name),
+          datasets: [{
+            data: grouped.map(g => g.total),
+            backgroundColor: grouped.map(g => g.color),
+            borderWidth: 2,
+            borderColor: '#ffffff'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '68%',
+          plugins: { legend: { display: false } }
+        }
+      });
+
+      legendEl.innerHTML = grouped.map(g => `
+        <div class="flex items-center justify-between bg-slate-50 px-2.5 py-1.5 rounded-lg">
+          <div class="flex items-center gap-1.5 truncate">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${g.color}"></span>
+            <span class="truncate text-slate-600">${g.name}</span>
+          </div>
+          <span class="font-semibold text-slate-800 ml-1">${formatCurrency(g.total)}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderTrendChart(selectedMonth) {
+      const [y, m] = selectedMonth.split('-').map(Number);
+      const labels = [];
+      const incomes = [];
+      const expenses = [];
+
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(y, m - 1 - i, 1);
+        const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        labels.push(d.toLocaleDateString('tr-TR', { month: 'short', year: '2-digit' }));
+        const mTx = transactions.filter(t => t.date.startsWith(ym));
+        incomes.push(mTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0));
+        expenses.push(mTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0));
+      }
+
+      const ctx = document.getElementById('trendChart');
+      if (trendChartInstance) trendChartInstance.destroy();
+
+      trendChartInstance = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            { label: 'Gelir', data: incomes, backgroundColor: '#10b981', borderRadius: 6 },
+            { label: 'Gider', data: expenses, backgroundColor: '#f43f5e', borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: {
+            y: { beginAtZero: true, grid: { color: '#f1f5f9' } },
+            x: { grid: { display: false } }
+          },
+          plugins: {
+            legend: { position: 'top', align: 'end', labels: { usePointStyle: true, boxWidth: 8 } }
+          }
+        }
+      });
+    }
+
+    function renderBudgetLimits(monthTx) {
+      const container = document.getElementById('budgetProgressList');
+      container.innerHTML = EXPENSE_CATEGORIES.map(cat => {
+        const spent = monthTx.filter(t => t.type === 'expense' && t.category === cat.name).reduce((s, t) => s + t.amount, 0);
+        const limit = budgets[cat.name] || 0;
+        const pct = limit > 0 ? Math.round((spent / limit) * 100) : 0;
+        let barColor = 'bg-emerald-500';
+        let badge = '';
+
+        if (limit > 0 && pct >= 100) {
+          barColor = 'bg-rose-500';
+          badge = '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-600">Limit Aşıldı</span>';
+        } else if (limit > 0 && pct >= 80) {
+          barColor = 'bg-amber-500';
+          badge = '<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-600">Kritik %' + pct + '</span>';
+        }
+
+        return `
+          <div class="p-3 rounded-xl bg-slate-50/80 border border-slate-100">
+            <div class="flex items-center justify-between text-xs mb-1.5">
+              <div class="flex items-center gap-2 font-semibold text-slate-700">
+                <span class="w-2 h-2 rounded-full" style="background:${cat.color}"></span>
+                <span>${cat.name}</span>
+                ${badge}
+              </div>
+              <span class="text-slate-600 font-medium">${formatCurrency(spent)} / <span class="text-slate-400">${formatCurrency(limit)}</span></span>
+            </div>
+            <div class="w-full bg-slate-200/70 rounded-full h-1.5 overflow-hidden">
+              <div class="${barColor} h-1.5 rounded-full transition-all duration-300" style="width: ${Math.min(100, pct)}%"></div>
             </div>
           </div>
-          <button class="btn" id="sabEkleBtn">Tekrarlayan işlem ekle</button>
-          <p class="hata" id="sabHata" hidden></p>
-        </div>
-      </details>
-    </div>
-  </div>
-</div>
-
-<!-- Yıl özeti penceresi -->
-<div class="modal-katman" id="yilModal">
-  <div class="modal">
-    <div class="modal-bas">
-      <div class="ay-satir" style="margin:0">
-        <button class="ok" id="yilGeri" aria-label="Önceki yıl">←</button>
-        <button class="ok" id="yilIleri" aria-label="Sonraki yıl">→</button>
-        <span class="ay-ad" id="yilBaslik"></span>
-      </div>
-      <button class="modal-kapat" id="yilKapat" aria-label="Kapat">×</button>
-    </div>
-
-    <div class="etiket" style="margin-top:6px">Yıl toplamı</div>
-    <div class="alt-bilgi" id="yilOzet" style="margin-bottom:16px"></div>
-
-    <div class="etiket">Aylara göre gider</div>
-    <canvas id="yilGrafik" height="150" style="margin:8px 0 18px"></canvas>
-
-    <div class="etiket">Kategori dağılımı (yıllık)</div>
-    <div id="yilKatListe" style="margin-top:10px"></div>
-  </div>
-</div>
-
-<script>
-/* ═══════════════════════════════════════════════════════════════
-   1) KATEGORİLER — renkler TL banknotlarının tonlarından
-   ═══════════════════════════════════════════════════════════════ */
-const VARSAYILAN_KATEGORILER = [
-  { id:'market',  ad:'Market',      renk:'#2F7A4E' },
-  { id:'yeme',    ad:'Yeme–İçme',   renk:'#D2762E' },
-  { id:'ulasim',  ad:'Ulaşım',      renk:'#B03A2E' },
-  { id:'fatura',  ad:'Fatura',      renk:'#1F5C99' },
-  { id:'kira',    ad:'Kira',        renk:'#6B4E9E' },
-  { id:'saglik',  ad:'Sağlık',      renk:'#0E8080' },
-  { id:'eglence', ad:'Eğlence',     renk:'#8A5A44' },
-  { id:'diger',   ad:'Diğer',       renk:'#5B6472' },
-];
-// Çalışma zamanı kategori listesi. Kullanıcı ekler/siler, bu değişir.
-let aktifKategoriler = [...VARSAYILAN_KATEGORILER];
-// Kategori bulunamazsa (silinmiş kategoriye bağlı eski harcama) gri "Silinmiş" göster.
-const katBul = id => aktifKategoriler.find(k => k.id === id)
-  || { id, ad:'Silinmiş', renk:'#B0B4BA' };
-
-const AYLAR = ['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran',
-               'Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
-const para = n => new Intl.NumberFormat('tr-TR',{style:'currency',currency:'TRY'}).format(n||0);
-const cssRenk = ad => getComputedStyle(document.body).getPropertyValue(ad).trim() || '#888';
-const bugun = () => new Date().toISOString().slice(0,10);
-const ayOf = t => t.slice(0,7);
-const ayKaydir = (a,adim) => { const [y,m]=a.split('-').map(Number);
-  const d=new Date(y,m-1+adim,1);
-  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); };
-const ayEtiket = a => AYLAR[+a.split('-')[1]-1] + ' ' + a.split('-')[0];
-const gunEtiket = t => new Date(t+'T00:00:00')
-  .toLocaleDateString('tr-TR',{day:'numeric',month:'long',weekday:'long'});
-
-/* ═══════════════════════════════════════════════════════════════
-   2) DURUM
-   ═══════════════════════════════════════════════════════════════ */
-let kayitlar = [];        // {id, tutar, kategori, aciklama, tarih}
-let kullanici = null;     // Google ile giriş yapılmışsa Supabase kullanıcısı
-let ay = ayOf(bugun());
-let sb = null;            // Supabase istemcisi (bilgiler doldurulmuşsa)
-let duzenlenenId = null;  // bir kaydı düzenliyorsak o kaydın id'si; yoksa null (ekleme modu)
-let seciliTur = 'gider';  // formdaki gider/gelir seçimi
-let limitler = {};        // { toplam: 5000, market: 2000, ... }  — 'toplam' özel anahtar
-let arama = '';           // harcama listesinde arama metni
-let filtreKategori = 'hepsi';  // harcama listesi kategori filtresi
-let siralama = 'yeni';    // liste sıralaması: yeni | eski | tutar-azalan | tutar-artan
-let sablonlar = [];       // tekrarlayan işlemler: { id, ad, tutar, kategori, tur, gun }
-
-const bulutVar = () => !!(sb && kullanici);   // "kayıtlar bulutta mı?" sorusunun tek yanıtı
-
-/* ═══════════════════════════════════════════════════════════════
-   3) YEREL DEPO — giriş yapılmamışken kayıtlar burada
-   ═══════════════════════════════════════════════════════════════ */
-const YEREL_ANAHTAR = 'butce:harcamalar';
-function yerelOku(){
-  try { return JSON.parse(localStorage.getItem(YEREL_ANAHTAR)) || []; }
-  catch { return []; }
-}
-function yerelYaz(v){
-  try { localStorage.setItem(YEREL_ANAHTAR, JSON.stringify(v)); } catch {}
-}
-function yereliTemizle(){ try { localStorage.removeItem(YEREL_ANAHTAR); } catch {} }
-
-/* Yerel kategori depo. Yoksa varsayılanları döndürür. */
-const YEREL_KAT_ANAHTAR = 'butce:kategoriler';
-function yerelKategoriOku(){
-  try {
-    const v = JSON.parse(localStorage.getItem(YEREL_KAT_ANAHTAR));
-    return Array.isArray(v) && v.length ? v : [...VARSAYILAN_KATEGORILER];
-  } catch { return [...VARSAYILAN_KATEGORILER]; }
-}
-function yerelKategoriYaz(v){
-  try { localStorage.setItem(YEREL_KAT_ANAHTAR, JSON.stringify(v)); } catch {}
-}
-
-/* Yerel limit depo. Obje: { toplam: 5000, market: 2000 } */
-const YEREL_LIMIT_ANAHTAR = 'butce:limitler';
-function yerelLimitOku(){
-  try { return JSON.parse(localStorage.getItem(YEREL_LIMIT_ANAHTAR)) || {}; }
-  catch { return {}; }
-}
-function yerelLimitYaz(v){
-  try { localStorage.setItem(YEREL_LIMIT_ANAHTAR, JSON.stringify(v)); } catch {}
-}
-
-/* Yerel şablon depo (tekrarlayan işlemler). */
-const YEREL_SABLON_ANAHTAR = 'butce:sablonlar';
-function yerelSablonOku(){
-  try { return JSON.parse(localStorage.getItem(YEREL_SABLON_ANAHTAR)) || []; }
-  catch { return []; }
-}
-function yerelSablonYaz(v){
-  try { localStorage.setItem(YEREL_SABLON_ANAHTAR, JSON.stringify(v)); } catch {}
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   4) BULUT DEPO — Supabase
-   Tablo: harcamalar (SQL en altta, yorum içinde)
-   RLS sayesinde her kullanıcı sadece kendi satırlarını görür.
-   ═══════════════════════════════════════════════════════════════ */
-async function bulutOku(){
-  const { data, error } = await sb.from('harcamalar')
-    .select('id, tutar, kategori, aciklama, tarih, tur, sablon_id, sira')
-    .order('tarih', { ascending:false });
-  if (error) throw error;
-  return data.map(k => ({ ...k, tutar:Number(k.tutar), tur:k.tur || 'gider',
-                          sira: k.sira == null ? null : Number(k.sira) }));
-}
-async function bulutEkle(kayit){
-  // user_id'yi göndermiyoruz: tabloda default auth.uid() var, sunucu kendisi doldurur.
-  const { data, error } = await sb.from('harcamalar')
-    .insert({ tutar:kayit.tutar, kategori:kayit.kategori,
-              aciklama:kayit.aciklama, tarih:kayit.tarih, tur:kayit.tur,
-              sablon_id:kayit.sablon_id || null, sira:kayit.sira ?? null })
-    .select().single();
-  if (error) throw error;
-  return { ...data, tutar:Number(data.tutar), tur:data.tur || 'gider',
-           sira: data.sira == null ? null : Number(data.sira) };
-}
-async function bulutSiraGuncelle(id, sira){
-  const { error } = await sb.from('harcamalar').update({ sira }).eq('id', id);
-  if (error) throw error;
-}
-async function bulutSil(id){
-  const { error } = await sb.from('harcamalar').delete().eq('id', id);
-  if (error) throw error;
-}
-async function bulutGuncelle(kayit){
-  const { data, error } = await sb.from('harcamalar')
-    .update({ tutar:kayit.tutar, kategori:kayit.kategori,
-              aciklama:kayit.aciklama, tarih:kayit.tarih, tur:kayit.tur })
-    .eq('id', kayit.id).select().single();
-  if (error) throw error;
-  return { ...data, tutar:Number(data.tutar), tur:data.tur || 'gider' };
-}
-
-/* Bulut kategori işlemleri. */
-async function bulutKategoriOku(){
-  const { data, error } = await sb.from('kategoriler')
-    .select('id, ad, renk').order('created_at', { ascending:true });
-  if (error) throw error;
-  return data;
-}
-async function bulutKategoriEkle(kat){
-  const { error } = await sb.from('kategoriler')
-    .insert({ id:kat.id, ad:kat.ad, renk:kat.renk });
-  if (error) throw error;
-}
-async function bulutKategoriSil(id){
-  const { error } = await sb.from('kategoriler').delete().eq('id', id);
-  if (error) throw error;
-}
-
-/* Bulut limit işlemleri. */
-async function bulutLimitOku(){
-  const { data, error } = await sb.from('limitler').select('kategori, limit_tutar');
-  if (error) throw error;
-  const o = {};
-  data.forEach(r => o[r.kategori] = Number(r.limit_tutar));
-  return o;
-}
-async function bulutLimitKaydet(kategori, tutar){
-  const { error } = await sb.from('limitler')
-    .upsert({ kategori, limit_tutar: tutar }, { onConflict: 'user_id,kategori' });
-  if (error) throw error;
-}
-async function bulutLimitSil(kategori){
-  const { error } = await sb.from('limitler').delete().eq('kategori', kategori);
-  if (error) throw error;
-}
-
-/* Bulut şablon işlemleri. */
-async function bulutSablonOku(){
-  const { data, error } = await sb.from('sablonlar')
-    .select('id, ad, tutar, kategori, tur, gun').order('created_at', { ascending:true });
-  if (error) throw error;
-  return data.map(s => ({ ...s, tutar:Number(s.tutar), gun:Number(s.gun) }));
-}
-async function bulutSablonEkle(s){
-  const { error } = await sb.from('sablonlar')
-    .insert({ id:s.id, ad:s.ad, tutar:s.tutar, kategori:s.kategori, tur:s.tur, gun:s.gun });
-  if (error) throw error;
-}
-async function bulutSablonSil(id){
-  const { error } = await sb.from('sablonlar').delete().eq('id', id);
-  if (error) throw error;
-}
-
-/* Kategorileri yükle. Bulutta hiç kategori yoksa (ilk kez), o anki yerel
-   kategorileri (varsayılanlar + kullanıcının eklediği) buluta taşı. */
-async function kategorileriYukle(){
-  if (bulutVar()) {
-    let bulut = await bulutKategoriOku();
-    if (bulut.length === 0) {
-      const tohum = yerelKategoriOku();               // varsayılanlar ya da yereldekiler
-      for (const k of tohum) await bulutKategoriEkle(k);
-      bulut = tohum;
+        `;
+      }).join('');
     }
-    aktifKategoriler = bulut;
-  } else {
-    aktifKategoriler = yerelKategoriOku();
-  }
-}
 
-/* Limitleri yükle. */
-async function limitleriYukle(){
-  if (bulutVar()) {
-    try { limitler = await bulutLimitOku(); } catch { limitler = {}; }
-  } else {
-    limitler = yerelLimitOku();
-  }
-}
+    function renderTable(monthTx) {
+      const filterType = document.getElementById('filterType').value;
+      const query = document.getElementById('searchInput').value.toLowerCase().trim();
 
-/* Şablonları yükle. */
-async function sablonlariYukle(){
-  if (bulutVar()) {
-    try { sablonlar = await bulutSablonOku(); } catch { sablonlar = []; }
-  } else {
-    sablonlar = yerelSablonOku();
-  }
-}
+      const filtered = monthTx
+        .filter(t => filterType === 'all' || t.type === filterType)
+        .filter(t => t.desc.toLowerCase().includes(query) || t.category.toLowerCase().includes(query))
+        .sort((a, b) => b.date.localeCompare(a.date));
 
-/* Tekrarlayan işlemleri içinde bulunulan aya uygula:
-   o ay için bir şablonun kaydı yoksa otomatik oluştur. */
-async function sablonlariUygula(){
-  if (!sablonlar.length) return;
-  const buAy = ayOf(bugun());
-  const [yil, ayNo] = buAy.split('-').map(Number);
-  const sonGun = new Date(yil, ayNo, 0).getDate();   // ayın son günü
+      const tbody = document.getElementById('txTableBody');
+      const emptyMsg = document.getElementById('emptyTxMsg');
 
-  for (const s of sablonlar) {
-    const zatenVar = kayitlar.some(k => k.sablon_id === s.id && ayOf(k.tarih) === buAy);
-    if (zatenVar) continue;
-    const gun = Math.min(s.gun || 1, sonGun);
-    const kayit = {
-      id: crypto.randomUUID(),
-      tutar: s.tutar,
-      kategori: s.kategori,
-      aciklama: s.ad || '',
-      tarih: `${buAy}-${String(gun).padStart(2,'0')}`,
-      tur: s.tur || 'gider',
-      sablon_id: s.id,
-    };
-    kayitlar.push(kayit);
-    if (bulutVar()) { try { await bulutEkle(kayit); } catch {} }
-  }
-  if (!bulutVar()) yerelYaz(kayitlar);
-}
-
-async function sablonEkle(){
-  const ad = document.getElementById('sabAd').value.trim();
-  const tutarHam = document.getElementById('sabTutar').value;
-  const tutar = parseFloat(String(tutarHam).replace(/\./g,'').replace(',','.'));
-  const gun = parseInt(document.getElementById('sabGun').value, 10);
-  const hataEl = document.getElementById('sabHata');
-
-  if (!tutar || tutar <= 0) { hataEl.textContent = 'Geçerli bir tutar gir.'; hataEl.hidden = false; return; }
-  if (!gun || gun < 1 || gun > 31) { hataEl.textContent = 'Gün 1–31 arası olmalı.'; hataEl.hidden = false; return; }
-  hataEl.hidden = true;
-
-  const s = {
-    id: crypto.randomUUID(),
-    ad,
-    tutar: Math.round(tutar*100)/100,
-    kategori: document.getElementById('sabKategori').value,
-    tur: document.getElementById('sabTur').value,
-    gun,
-  };
-  sablonlar.push(s);
-  if (bulutVar()) {
-    try { await bulutSablonEkle(s); }
-    catch { sablonlar = sablonlar.filter(x => x.id !== s.id); return; }
-  } else {
-    yerelSablonYaz(sablonlar);
-  }
-
-  document.getElementById('sabAd').value = '';
-  document.getElementById('sabTutar').value = '';
-  await sablonlariUygula();   // yeni şablonu bu aya hemen uygula
-  sablonPaneliCiz();
-  ciz();
-}
-
-async function sablonSil(id){
-  if (!confirm('Bu tekrarlayan işlemi silmek istediğine emin misin? (Oluşmuş kayıtlar silinmez.)')) return;
-  const yedek = sablonlar;
-  sablonlar = sablonlar.filter(s => s.id !== id);
-  if (bulutVar()) {
-    try { await bulutSablonSil(id); }
-    catch { sablonlar = yedek; return; }
-  } else {
-    yerelSablonYaz(sablonlar);
-  }
-  sablonPaneliCiz();
-}
-
-/* Bugün (ayın günü) ödemesi olan tekrarlayan işlemleri hatırlat. */
-function hatirlatmaCiz(){
-  const el = document.getElementById('hatirlatma');
-  if (!el) return;
-  const buGun = new Date().getDate();
-  const bugunku = sablonlar.filter(s => (s.gun || 1) === buGun);
-  if (!bugunku.length) { el.hidden = true; return; }
-
-  el.hidden = false;
-  const toplam = bugunku.reduce((t,s) => t + (s.tur==='gelir' ? 0 : s.tutar), 0);
-  el.innerHTML =
-    `<div class="hatirlatma-bas">🔔 Bugün ödemelerin (${bugunku.length})</div>` +
-    bugunku.map(s => {
-      const kat = katBul(s.kategori);
-      const gelir = s.tur === 'gelir';
-      return `<div class="hatirlatma-satir">
-        <span class="nokta" style="background:${gelir?'#2F7A4E':kat.renk}"></span>
-        <span class="ad2">${s.ad || (gelir?'Gelir':kat.ad)}</span>
-        <span class="tut ${gelir?'pozitif':''}">${(gelir?'+':'')+para(s.tutar)}</span>
-      </div>`;
-    }).join('') +
-    (bugunku.filter(s=>s.tur!=='gelir').length > 1 ? `<div class="hatirlatma-satir" style="color:var(--ikincil)">
-      <span class="ad2">Bugünkü ödeme toplamı</span><span class="tut">${para(toplam)}</span></div>` : '');
-}
-
-/* Şablon yönetim panelini çiz. */
-function sablonPaneliCiz(){
-  const el = document.getElementById('sablonListe');
-  if (!el) return;
-  el.innerHTML = sablonlar.length
-    ? sablonlar.map(s => {
-        const kat = katBul(s.kategori);
-        const gelir = s.tur === 'gelir';
-        return `<div class="kat-satir">
-          <span class="nokta" style="background:${gelir ? '#2F7A4E' : kat.renk}"></span>
-          <span class="kat-ad">${s.ad || (gelir ? 'Gelir' : kat.ad)}
-            <small style="color:var(--ikincil)"> · her ayın ${s.gun}'i · ${para(s.tutar)}</small></span>
-          <button class="kat-sil" data-id="${s.id}" aria-label="Sil" title="Sil">×</button>
-        </div>`;
-      }).join('')
-    : '<div class="bos" style="padding:12px">Henüz tekrarlayan işlem yok.</div>';
-  el.querySelectorAll('.kat-sil').forEach(b => b.onclick = () => sablonSil(b.dataset.id));
-
-  // Kategori seçicisini güncel kategorilerle doldur.
-  const sel = document.getElementById('sabKategori');
-  if (sel) {
-    const secili = sel.value;
-    sel.innerHTML = aktifKategoriler.map(k => `<option value="${k.id}">${k.ad}</option>`).join('');
-    if (aktifKategoriler.some(k => k.id === secili)) sel.value = secili;
-  }
-}
-
-/* Limit ayarla: tutar 0/boşsa limiti kaldır, değilse kaydet. */
-async function limitAyarla(kategori, tutar){
-  if (!tutar || tutar <= 0) {
-    delete limitler[kategori];
-    if (bulutVar()) { try { await bulutLimitSil(kategori); } catch {} }
-  } else {
-    limitler[kategori] = tutar;
-    if (bulutVar()) { try { await bulutLimitKaydet(kategori, tutar); } catch {} }
-  }
-  if (!bulutVar()) yerelLimitYaz(limitler);
-  ciz();
-}
-
-/* İlk senkron: kullanıcı giriş yaptığında, cihazda birikmiş kayıtları hesabına taşı. */
-async function ilkSenkron(){
-  const yereldekiler = yerelOku();
-  if (!yereldekiler.length) return;
-  for (const k of yereldekiler) await bulutEkle(k);
-  yereliTemizle();   // artık buluttalar
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   5) GOOGLE GİRİŞ AKIŞI
-   [Giriş yap] → Google hesap seçimi → Supabase callback → siteye dönüş
-   → onAuthStateChange tetiklenir → bulut moduna geçilir
-   ═══════════════════════════════════════════════════════════════ */
-async function girisYap(){
-  await sb.auth.signInWithOAuth({
-    provider: 'google',
-    options: { redirectTo: window.location.origin + window.location.pathname }
-  });
-  // Sayfa Google'a yönlenir; buradan sonrası dönüşte çalışır.
-}
-async function cikisYap(){ await sb.auth.signOut(); }
-
-/* ═══════════════════════════════════════════════════════════════
-   6) BAŞLANGIÇ
-   ═══════════════════════════════════════════════════════════════ */
-async function baslat(){
-  if (SUPABASE_URL && SUPABASE_KEY && window.supabase) {
-    sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-
-    // Oturumun tek doğruluk kaynağı bu dinleyici: giriş, çıkış, sayfa yenileme,
-    // Google'dan dönüş — hepsi buraya düşer.
-    sb.auth.onAuthStateChange(async (_olay, oturum) => {
-      kullanici = oturum?.user || null;
-      if (kullanici) {
-        await ilkSenkron();
-        await kategorileriYukle();
-        await limitleriYukle();
-        kayitlar = await bulutOku();
-        await sablonlariYukle();
-        await sablonlariUygula();
-      } else {
-        await kategorileriYukle();
-        await limitleriYukle();
-        kayitlar = yerelOku();
-        await sablonlariYukle();
-        await sablonlariUygula();
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyMsg.classList.remove('hidden');
+        return;
       }
-      kategoriSecicisiDoldur();
-      ciz();
-    });
 
-    const { data } = await sb.auth.getSession();
-    kullanici = data.session?.user || null;
-    await kategorileriYukle();
-    await limitleriYukle();
-    kayitlar = kullanici ? await bulutOku() : yerelOku();
-    await sablonlariYukle();
-    await sablonlariUygula();
-  } else {
-    // Supabase bilgileri doldurulmamış → program yerel modda çalışır.
-    await kategorileriYukle();
-    await limitleriYukle();
-    kayitlar = yerelOku();
-    await sablonlariYukle();
-    await sablonlariUygula();
-  }
-  kategoriSecicisiDoldur();
-  ciz();
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   7) EYLEMLER
-   ═══════════════════════════════════════════════════════════════ */
-async function ekle(){
-  const ham = document.getElementById('tutar').value;
-  const sayi = parseFloat(String(ham).replace(/\./g,'').replace(',','.'));
-  const t = document.getElementById('tarih').value;
-  const hataEl = document.getElementById('formHata');
-
-  if (!sayi || sayi <= 0) return göster(hataEl,'Sıfırdan büyük bir tutar gir.');
-  if (!t) return göster(hataEl,'Bir tarih seç.');
-  hataEl.hidden = true;
-
-  const kayit = {
-    id: duzenlenenId || crypto.randomUUID(),
-    tutar: Math.round(sayi*100)/100,
-    kategori: document.getElementById('kategori').value,
-    aciklama: document.getElementById('aciklama').value.trim(),
-    tarih: t,
-    tur: seciliTur,
-    sablon_id: null,
-  };
-
-  if (duzenlenenId) {
-    // --- Güncelleme modu ---
-    if (bulutVar()) {
-      try {
-        const g = await bulutGuncelle(kayit);
-        kayitlar = kayitlar.map(k => k.id === kayit.id ? g : k);
-      } catch { return göster(hataEl,'Güncellenemedi. Bağlantını kontrol et.'); }
-    } else {
-      kayitlar = kayitlar.map(k => k.id === kayit.id ? kayit : k);
-      yerelYaz(kayitlar);
+      emptyMsg.classList.add('hidden');
+      tbody.innerHTML = filtered.map(t => {
+        const isInc = t.type === 'income';
+        const formattedDate = new Date(t.date).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' });
+        return `
+          <tr class="hover:bg-slate-50/80 transition group">
+            <td class="py-2.5 px-2 text-xs text-slate-500 whitespace-nowrap">${formattedDate}</td>
+            <td class="py-2.5 px-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium ${isInc ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'}">
+                ${t.category}
+              </span>
+            </td>
+            <td class="py-2.5 px-2 text-slate-700 font-medium">${t.desc}</td>
+            <td class="py-2.5 px-2 text-right font-bold whitespace-nowrap ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
+              ${isInc ? '+' : '-'}${formatCurrency(t.amount)}
+            </td>
+            <td class="py-2.5 px-2 text-right whitespace-nowrap">
+              <button onclick='openTxModal(${JSON.stringify(t).replace(/'/g, "&#39;")})' class="text-xs text-slate-400 hover:text-indigo-600 px-1.5">Düzenle</button>
+              <button onclick="deleteTransaction('${t.id}')" class="text-xs text-slate-400 hover:text-rose-600 px-1.5">Sil</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
     }
-  } else {
-    // --- Ekleme modu ---
-    if (bulutVar()) {
-      try { const kaydedilen = await bulutEkle(kayit); kayitlar.push(kaydedilen); }
-      catch { return göster(hataEl,'Buluta kaydedilemedi. Bağlantını kontrol et.'); }
-    } else {
-      kayitlar.push(kayit);
-      yerelYaz(kayitlar);
-    }
-  }
 
-  const guncelleme = !!duzenlenenId;
-  formuTemizle();
-  ay = ayOf(t);
-  ciz();
-  kaydedildiBildir(guncelleme ? 'Güncellendi' : 'Kaydedildi');
-}
-
-/* Kaydet butonunda kısa bir onay göster. */
-let bildirZaman = null;
-function kaydedildiBildir(metin){
-  const btn = document.getElementById('ekle');
-  if (!btn) return;
-  const eski = btn.textContent;
-  btn.textContent = '✓ ' + metin;
-  btn.classList.add('kaydedildi');
-  clearTimeout(bildirZaman);
-  bildirZaman = setTimeout(() => {
-    btn.classList.remove('kaydedildi');
-    btn.textContent = eski;   // "Kaydet"e geri dön
-  }, 1400);
-}
-
-/* Gider/gelir seçicisini ayarla. */
-function turSec(tur){
-  seciliTur = tur;
-  document.getElementById('turGider').classList.toggle('aktif', tur === 'gider');
-  document.getElementById('turGelir').classList.toggle('aktif', tur === 'gelir');
-  // Gelirde kategori seçmeye gerek yok; kategori alanını gizle.
-  document.getElementById('kategoriAlan').style.display = tur === 'gelir' ? 'none' : '';
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   KATEGORİ YÖNETİMİ
-   ═══════════════════════════════════════════════════════════════ */
-/* Formdaki kategori açılır listesini aktif kategorilerle doldur. */
-function kategoriSecicisiDoldur(){
-  const sel = document.getElementById('kategori');
-  const secili = sel.value;
-  sel.innerHTML = aktifKategoriler
-    .map(k => `<option value="${k.id}">${k.ad}</option>`).join('');
-  // Önceki seçim hâlâ varsa koru.
-  if (aktifKategoriler.some(k => k.id === secili)) sel.value = secili;
-
-  // Harcama listesi kategori filtresi dropdown'ı.
-  const filtre = document.getElementById('filtreKat');
-  if (filtre) {
-    filtre.innerHTML = '<option value="hepsi">Tüm kategoriler</option>' +
-      aktifKategoriler.map(k => `<option value="${k.id}">${k.ad}</option>`).join('');
-    if (filtreKategori === 'hepsi' || aktifKategoriler.some(k => k.id === filtreKategori))
-      filtre.value = filtreKategori;
-    else { filtreKategori = 'hepsi'; filtre.value = 'hepsi'; }
-  }
-}
-
-/* Yönetim panelindeki kategori listesini çiz. */
-function kategoriPaneliCiz(){
-  const el = document.getElementById('katListe');
-  if (!el) return;
-  el.innerHTML = aktifKategoriler.map(k => `
-    <div class="kat-satir">
-      <span class="nokta" style="background:${k.renk}"></span>
-      <span class="kat-ad">${k.ad}</span>
-      <button class="kat-sil" data-id="${k.id}" aria-label="Sil" title="Kategoriyi sil">×</button>
-    </div>`).join('') || '<div class="bos" style="padding:12px">Hiç kategori yok. Aşağıdan ekle.</div>';
-  el.querySelectorAll('.kat-sil').forEach(b =>
-    b.onclick = () => kategoriSil(b.dataset.id));
-}
-
-/* Limit yönetim panelini çiz: toplam + her kategori için bir tutar girişi. */
-function limitPaneliCiz(){
-  const el = document.getElementById('limitListe');
-  if (!el) return;
-  const satir = (anahtar, ad, renk) => `
-    <div class="kat-satir">
-      ${renk ? `<span class="nokta" style="background:${renk}"></span>` : '<span class="nokta" style="background:var(--murekkep)"></span>'}
-      <span class="kat-ad">${ad}</span>
-      <input class="limit-input" type="text" inputmode="decimal"
-        data-anahtar="${anahtar}" placeholder="—"
-        value="${limitler[anahtar] ? String(limitler[anahtar]).replace('.',',') : ''}" />
-      <span class="limit-para">₺</span>
-    </div>`;
-
-  el.innerHTML =
-    satir('toplam', 'Aylık toplam', '') +
-    aktifKategoriler.map(k => satir(k.id, k.ad, k.renk)).join('');
-
-  el.querySelectorAll('.limit-input').forEach(inp => {
-    inp.onchange = () => {
-      const sayi = parseFloat(String(inp.value).replace(/\./g,'').replace(',','.'));
-      limitAyarla(inp.dataset.anahtar, isNaN(sayi) ? 0 : sayi);
-    };
-  });
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   YIL ÖZETİ
-   ═══════════════════════════════════════════════════════════════ */
-let seciliYil = new Date().getFullYear();
-let yilGrafikChart = null;
-
-function yilOzetiniAc(){
-  document.getElementById('yilModal').classList.add('acik');
-  // Modal ekranda yerini alsın, sonra çiz (grafik canvas'ının boyutu oluşsun).
-  requestAnimationFrame(() => yilOzetiniCiz());
-}
-function yilOzetiniKapat(){
-  document.getElementById('yilModal').classList.remove('acik');
-}
-
-/* Ayarlar penceresi. */
-function ayarlariAc(){
-  document.getElementById('ayarModal').classList.add('acik');
-  kategoriPaneliCiz();
-  limitPaneliCiz();
-  sablonPaneliCiz();
-  temaSecenekleriCiz();
-}
-function ayarlariKapat(){
-  document.getElementById('ayarModal').classList.remove('acik');
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   TEMALAR
-   ═══════════════════════════════════════════════════════════════ */
-const TEMALAR = [
-  { id:'gece',    ad:'Gece',    kagit:'#0D0F14', vurgu:'#9B7EDE' },
-  { id:'gunduz',  ad:'Gündüz',  kagit:'#F4F6F9', vurgu:'#7C3AED' },
-  { id:'prestij', ad:'Prestij', kagit:'#0C0B09', vurgu:'#D4AF6A' },
-];
-let aktifTema = 'gece';
-
-function temaUygula(ad){
-  if (!TEMALAR.some(t => t.id === ad)) ad = 'gece';   // kaldırılmış tema → gece
-  aktifTema = ad;
-  if (ad === 'gece') document.body.removeAttribute('data-tema');
-  else document.body.setAttribute('data-tema', ad);
-  try { localStorage.setItem('butce:tema', ad); } catch {}
-  if (window.Chart) {
-    Chart.defaults.color = cssRenk('--ikincil');
-    Chart.defaults.borderColor = cssRenk('--cizgi');
-  }
-}
-
-function temaSecenekleriCiz(){
-  const el = document.getElementById('temaSecenekler');
-  if (!el) return;
-  el.innerHTML = TEMALAR.map(t => `
-    <button class="tema-kutu ${t.id === aktifTema ? 'aktif' : ''}" data-tema="${t.id}"
-      style="background:${t.kagit}">
-      <span class="tema-nokta" style="background:${t.vurgu}"></span>
-      <span class="tema-ad" style="color:${t.id==='gunduz'?'#16181D':'#E8EDF2'}">${t.ad}</span>
-    </button>`).join('');
-  el.querySelectorAll('.tema-kutu').forEach(b =>
-    b.onclick = () => { temaUygula(b.dataset.tema); temaSecenekleriCiz(); ciz(); });
-}
-
-function yilOzetiniCiz(){
-  const yil = String(seciliYil);
-  const yilKayitlari = kayitlar.filter(k => (k.tarih || '').slice(0,4) === yil);
-  const giderler = yilKayitlari.filter(k => (k.tur||'gider') === 'gider');
-  const gelirler = yilKayitlari.filter(k => k.tur === 'gelir');
-  const gider = giderler.reduce((t,k) => t+k.tutar, 0);
-  const gelir = gelirler.reduce((t,k) => t+k.tutar, 0);
-  const kalan = gelir - gider;
-
-  // 1) Metin içerikleri — bunlar her koşulda dolsun.
-  document.getElementById('yilBaslik').textContent = seciliYil + ' özeti';
-  document.getElementById('yilOzet').innerHTML =
-    `<span>Gelir <b class="pozitif">${para(gelir)}</b></span>
-     <span>Gider <b>${para(gider)}</b></span>
-     <span>Kalan <b class="${kalan >= 0 ? 'pozitif' : 'negatif'}">${para(kalan)}</b></span>`;
-
-  // 2) Yıllık kategori dağılımı
-  const gecenIdler = [...new Set(giderler.map(k => k.kategori))];
-  const katToplam = gecenIdler
-    .map(id => ({ ...katBul(id), deger: giderler.filter(h => h.kategori===id)
-                                        .reduce((t,h) => t+h.tutar, 0) }))
-    .filter(k => k.deger > 0).sort((a,b) => b.deger - a.deger);
-
-  document.getElementById('yilKatListe').innerHTML = katToplam.length
-    ? katToplam.map(k => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;font-size:13px;border-top:1px solid var(--cizgi)">
-        <i class="nokta" style="background:${k.renk}"></i>
-        <span style="flex:1">${k.ad}</span>
-        <b class="tutar">${para(k.deger)}</b></div>`).join('')
-    : '<div class="bos" style="padding:16px">Bu yıl için gider kaydı yok.</div>';
-
-  // 3) 12 aylık gider grafiği — hataya karşı ayrı ve korumalı.
-  const aylikGider = [];
-  for (let a=1; a<=12; a++){
-    const ay2 = `${yil}-${String(a).padStart(2,'0')}`;
-    aylikGider.push(giderler.filter(k => ayOf(k.tarih)===ay2).reduce((t,k)=>t+k.tutar,0));
-  }
-  try {
-    yilGrafikChart?.destroy();
-    yilGrafikChart = new Chart(document.getElementById('yilGrafik'), {
-      type:'bar',
-      data:{ labels: AYLAR.map(a => a.slice(0,3)),
-             datasets:[{ data: aylikGider, backgroundColor:cssRenk('--murekkep'), borderRadius:2 }] },
-      options:{ animation:false, plugins:{ legend:{display:false},
-                  tooltip:{ callbacks:{ label:c => ' ' + para(c.raw) } } },
-                scales:{ y:{ display:false }, x:{ grid:{display:false},
-                  ticks:{ font:{ size:10 } } } } }
-    });
-  } catch (e) {
-    // Grafik çizilemezse en azından geri kalan içerik görünür kalsın.
-  }
-}
-
-async function kategoriEkle(){
-  const adEl = document.getElementById('katAd');
-  const renkEl = document.getElementById('katRenk');
-  const ad = adEl.value.trim();
-  if (!ad) { adEl.focus(); return; }
-
-  const kat = { id: crypto.randomUUID(), ad, renk: renkEl.value };
-  aktifKategoriler.push(kat);
-
-  if (bulutVar()) {
-    try { await bulutKategoriEkle(kat); }
-    catch { aktifKategoriler = aktifKategoriler.filter(k => k.id !== kat.id); return; }
-  } else {
-    yerelKategoriYaz(aktifKategoriler);
-  }
-
-  adEl.value = '';
-  kategoriSecicisiDoldur();
-  kategoriPaneliCiz();
-}
-
-async function kategoriSil(id){
-  // Son kategoriyi silmeye izin verme; en az bir tane kalmalı.
-  if (aktifKategoriler.length <= 1) {
-    alert('En az bir kategori kalmalı.');
-    return;
-  }
-  if (!confirm('Bu kategoriyi silmek istediğine emin misin? Ona bağlı harcamalar "Silinmiş" olarak görünür.')) return;
-
-  const yedek = aktifKategoriler;
-  aktifKategoriler = aktifKategoriler.filter(k => k.id !== id);
-
-  if (bulutVar()) {
-    try { await bulutKategoriSil(id); }
-    catch { aktifKategoriler = yedek; return; }
-  } else {
-    yerelKategoriYaz(aktifKategoriler);
-  }
-
-  kategoriSecicisiDoldur();
-  kategoriPaneliCiz();
-  ciz();
-}
-
-/* Formu düzenleme moduna geçir: seçilen kaydın değerlerini forma doldur. */
-function duzenle(id){
-  const k = kayitlar.find(x => x.id === id);
-  if (!k) return;
-  duzenlenenId = id;
-  turSec(k.tur || 'gider');
-  document.getElementById('tutar').value = String(k.tutar).replace('.', ',');
-  document.getElementById('kategori').value = k.kategori;
-  document.getElementById('aciklama').value = k.aciklama;
-  document.getElementById('tarih').value = k.tarih;
-  document.getElementById('ekle').textContent = 'Değişikliği kaydet';
-  document.getElementById('vazgec').hidden = false;
-  document.getElementById('formBaslik').textContent = 'Kaydı düzenle';
-  document.getElementById('tutar').focus();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-/* Formu ekleme moduna döndür. */
-function formuTemizle(){
-  duzenlenenId = null;
-  turSec('gider');
-  document.getElementById('tutar').value = '';
-  document.getElementById('aciklama').value = '';
-  document.getElementById('tarih').value = bugun();
-  document.getElementById('ekle').textContent = 'Kaydet';
-  document.getElementById('vazgec').hidden = true;
-  document.getElementById('formBaslik').textContent = 'Kayıt ekle';
-  document.getElementById('formHata').hidden = true;
-}
-
-async function sil(id){
-  if (id === duzenlenenId) formuTemizle();
-  const yedek = kayitlar;
-  kayitlar = kayitlar.filter(k => k.id !== id);
-  ciz();
-  if (bulutVar()) {
-    try { await bulutSil(id); }
-    catch { kayitlar = yedek; ciz(); }   // silinemediyse geri koy
-  } else {
-    yerelYaz(kayitlar);
-  }
-}
-
-/* Görüntülenen ayın tüm kayıtlarını sil. */
-async function ayiTemizle(){
-  const ayKayitlari = kayitlar.filter(k => ayOf(k.tarih) === ay);
-  if (!ayKayitlari.length) return;
-  if (!confirm(`${ayEtiket(ay)} ayındaki ${ayKayitlari.length} kaydın tamamı silinecek. Bu geri alınamaz. Emin misin?`)) return;
-
-  formuTemizle();
-  const yedek = kayitlar;
-  kayitlar = kayitlar.filter(k => ayOf(k.tarih) !== ay);
-  ciz();
-
-  if (bulutVar()) {
-    try {
-      const sonrakiAy = ayKaydir(ay, 1);
-      const { error } = await sb.from('harcamalar').delete()
-        .gte('tarih', `${ay}-01`).lt('tarih', `${sonrakiAy}-01`);
-      if (error) throw error;
-    } catch {
-      kayitlar = yedek; ciz();   // silinemediyse geri koy
-    }
-  } else {
-    yerelYaz(kayitlar);
-  }
-}
-
-function göster(el, metin){ el.textContent = metin; el.hidden = false; }
-
-/* ═══════════════════════════════════════════════════════════════
-   8) ÇİZİM
-   ═══════════════════════════════════════════════════════════════ */
-let halka, trend;
-
-function ciz(){
-  hatirlatmaCiz();
-  const ayKayitlari = kayitlar.filter(k => ayOf(k.tarih) === ay)
-    .sort((a,b) => b.tarih.localeCompare(a.tarih));
-  // Gider ve gelir ayrı hesaplanır. Grafikler ve şerit yalnızca gideri gösterir.
-  const giderler = ayKayitlari.filter(k => (k.tur || 'gider') === 'gider');
-  const gelirler = ayKayitlari.filter(k => k.tur === 'gelir');
-  const toplam = giderler.reduce((t,k) => t + k.tutar, 0);       // toplam gider
-  const gelirToplam = gelirler.reduce((t,k) => t + k.tutar, 0);  // toplam gelir
-  const kalan = gelirToplam - toplam;
-
-  // Oturum çubuğu
-  const oturumEl = document.getElementById('oturum');
-  const rozetEl  = document.getElementById('rozet');
-  if (!sb) {
-    oturumEl.innerHTML = '';
-    rozetEl.innerHTML = '<div class="rozet bilgi">Supabase bilgileri girilmemiş. Program çalışıyor ama kayıtlar yalnızca bu cihazda kalıyor.</div>';
-  } else if (kullanici) {
-    oturumEl.innerHTML =
-      (kullanici.user_metadata?.avatar_url ? `<img class="avatar" src="${kullanici.user_metadata.avatar_url}" alt="">` : '') +
-      `<span>${kullanici.email}</span><button class="baglanti" id="cikis">Çıkış yap</button>`;
-    document.getElementById('cikis').onclick = cikisYap;
-    rozetEl.innerHTML = '';
-  } else {
-    oturumEl.innerHTML = '<button class="gbtn" id="giris">Google ile giriş yap</button>';
-    document.getElementById('giris').onclick = girisYap;
-    rozetEl.innerHTML = '<div class="rozet bilgi">Kayıtların yalnızca bu cihazda. Giriş yaparsan telefonundan da aynı kayıtları görürsün.</div>';
-  }
-
-  // Başlık
-  document.getElementById('ayAd').textContent = ayEtiket(ay);
-  document.getElementById('toplam').textContent = para(toplam);
-
-  const gunSayisi = new Set(giderler.map(k => k.tarih)).size;
-  // Harcamalarda geçen kategori id'lerine göre topla; silinmiş kategoriler de görünsün.
-  const gecenIdler = [...new Set(giderler.map(k => k.kategori))];
-  const katToplam = gecenIdler
-    .map(id => ({ ...katBul(id), deger: giderler.filter(h => h.kategori===id)
-                                        .reduce((t,h) => t+h.tutar, 0) }))
-    .filter(k => k.deger > 0).sort((a,b) => b.deger - a.deger);
-
-  document.getElementById('ozet').innerHTML = (ayKayitlari.length
-    ? `<span>Gelir <b class="pozitif">${para(gelirToplam)}</b></span>
-       <span>Gider <b>${para(toplam)}</b></span>
-       <span>Kalan <b class="${kalan >= 0 ? 'pozitif' : 'negatif'}">${para(kalan)}</b></span>`
-    : '');
-
-  // Toplam bütçe limiti uyarısı
-  const limitUyariEl = document.getElementById('limitUyari');
-  const toplamLimit = limitler['toplam'];
-  if (toplamLimit && toplam > 0) {
-    const oran = Math.round(toplam / toplamLimit * 100);
-    const asim = toplam - toplamLimit;
-    if (asim > 0) {
-      limitUyariEl.className = 'limit-cubuk asildi';
-      limitUyariEl.innerHTML = `<div class="limit-dolu" style="width:100%"></div>
-        <span class="limit-metin">⚠ Aylık limiti ${para(asim)} aştın (${para(toplam)} / ${para(toplamLimit)})</span>`;
-    } else {
-      limitUyariEl.className = 'limit-cubuk' + (oran >= 80 ? ' yakin' : '');
-      limitUyariEl.innerHTML = `<div class="limit-dolu" style="width:${oran}%"></div>
-        <span class="limit-metin">Aylık limit: ${para(toplam)} / ${para(toplamLimit)} (%${oran})</span>`;
-    }
-    limitUyariEl.hidden = false;
-  } else {
-    limitUyariEl.hidden = true;
-  }
-
-  // Banknot şeridi
-  const seritEl = document.getElementById('serit');
-  seritEl.innerHTML = katToplam.length
-    ? katToplam.map(k => {
-        const pay = Math.round(k.deger/toplam*100);
-        return `<div class="dilim" style="flex-grow:${k.deger};background:${k.renk}"
-                 title="${k.ad} — ${para(k.deger)}">${pay >= 8 ? '%'+pay : ''}</div>`;
-      }).join('')
-    : '<div class="serit-bos">Bu ay için henüz harcama yok</div>';
-
-  document.getElementById('anahtar').innerHTML = katToplam
-    .map(k => `<span><i class="nokta" style="background:${k.renk}"></i>${k.ad}
-               <b class="tutar">${para(k.deger)}</b></span>`).join('');
-
-  // Halka grafik
-  halka?.destroy();
-  halka = new Chart(document.getElementById('halkaGrafik'), {
-    type:'doughnut',
-    data:{ labels:katToplam.map(k=>k.ad),
-           datasets:[{ data:katToplam.map(k=>k.deger),
-                       backgroundColor:katToplam.map(k=>k.renk), borderWidth:0 }] },
-    options:{ cutout:'62%', maintainAspectRatio:false, plugins:{ legend:{display:false},
-      tooltip:{ callbacks:{ label:c => ' ' + para(c.raw) } } } }
-  });
-
-  document.getElementById('halkaListe').innerHTML = katToplam.length
-    ? katToplam.map(k => {
-        const lim = limitler[k.id];
-        const asildi = lim && k.deger > lim;
-        const limMetin = lim
-          ? `<small class="limit-etiket ${asildi ? 'negatif' : ''}">/ ${para(lim)}${asildi ? ' ⚠' : ''}</small>`
-          : '';
-        return `<div style="display:flex;gap:8px;align-items:center;padding:5px 0;font-size:13px">
-        <i class="nokta" style="background:${k.renk}"></i>
-        <span style="flex:1">${k.ad}</span>
-        <b class="tutar ${asildi ? 'negatif' : ''}">${para(k.deger)}</b>${limMetin}</div>`;
-      }).join('')
-    : '<div class="bos">İlk harcamayı ekleyince grafik oluşur.</div>';
-
-  // Trend
-  const aylar = [];
-  for (let i=5;i>=0;i--) aylar.push(ayKaydir(ay,-i));
-  trend?.destroy();
-  trend = new Chart(document.getElementById('trendGrafik'), {
-    type:'bar',
-    data:{ labels: aylar.map(a => AYLAR[+a.split('-')[1]-1].slice(0,3)),
-           datasets:[{ data: aylar.map(a => kayitlar.filter(k=>ayOf(k.tarih)===a && (k.tur||'gider')==='gider')
-                                 .reduce((t,k)=>t+k.tutar,0)),
-                       backgroundColor: aylar.map(a => a===ay ? cssRenk('--murekkep') : cssRenk('--ikincil')),
-                       borderRadius:2 }] },
-    options:{ plugins:{ legend:{display:false},
-                tooltip:{ callbacks:{ label:c => ' ' + para(c.raw) } } },
-              scales:{ y:{ display:false }, x:{ grid:{display:false} } } }
-  });
-
-  // Liste
-  const listeEl = document.getElementById('liste');
-  document.getElementById('csv').hidden = !ayKayitlari.length;
-  document.getElementById('ayTemizle').hidden = !ayKayitlari.length;
-
-  if (!ayKayitlari.length) {
-    listeEl.innerHTML = `<div class="bos"><strong>${ayEtiket(ay)} için kayıt yok</strong>
-      Soldaki formdan ilk harcamanı ekle.</div>`;
-    kategoriPaneliCiz(); limitPaneliCiz(); sablonPaneliCiz();
-    return;
-  }
-
-  // Bir harcama satırının HTML'i. tarihGoster=true ise alt başlıkta günü de yazar.
-  const satirHtml = (k, tarihGoster) => {
-    const gelir = k.tur === 'gelir';
-    const kat = katBul(k.kategori);
-    const renk = gelir ? '#2F7A4E' : kat.renk;
-    const altBaslik = (gelir ? 'Gelir' : kat.ad) + (tarihGoster ? ` · ${kisaTarih(k.tarih)}` : '');
-    const tutarMetin = (gelir ? '+' : '') + para(k.tutar);
-    return `
-      <div class="satir">
-        <span class="renk" style="background:${renk}"></span>
-        <span class="ad"><strong>${k.aciklama || (gelir?'Gelir':kat.ad)}</strong><small>${altBaslik}</small></span>
-        <span class="tutar ${gelir ? 'pozitif' : ''}">${tutarMetin}</span>
-        <button class="duzenle" data-id="${k.id}" aria-label="Düzenle" title="Düzenle">✎</button>
-        <button class="sil" data-id="${k.id}" aria-label="Sil" title="Sil">×</button>
-      </div>`;
-  };
-
-  // Filtrele: kategori + arama.
-  const q = arama.trim().toLocaleLowerCase('tr');
-  let listelenecek = ayKayitlari;
-  if (filtreKategori !== 'hepsi')
-    listelenecek = listelenecek.filter(k => k.kategori === filtreKategori && k.tur !== 'gelir');
-  if (q)
-    listelenecek = listelenecek.filter(k => {
-      const kat = k.tur === 'gelir' ? 'gelir' : katBul(k.kategori).ad;
-      return (k.aciklama || '').toLocaleLowerCase('tr').includes(q)
-          || kat.toLocaleLowerCase('tr').includes(q);
-    });
-
-  const filtreVar = q || filtreKategori !== 'hepsi';
-  if (filtreVar && !listelenecek.length) {
-    listeEl.innerHTML = `<div class="bos"><strong>Sonuç yok</strong>
-      Bu ay bu filtreyle eşleşen kayıt bulunamadı.</div>`;
-    kategoriPaneliCiz(); limitPaneliCiz(); sablonPaneliCiz();
-    return;
-  }
-
-  const ozetSatir = filtreVar
-    ? `<div class="arama-sonuc">${listelenecek.length} sonuç · toplam ${para(listelenecek.reduce((t,k)=>t+(k.tur==='gelir'?0:k.tutar),0))}</div>`
-    : '';
-
-  if (siralama === 'tutar-azalan' || siralama === 'tutar-artan') {
-    // Tutar sıralaması: düz liste, tarih küçük yazıda görünür.
-    const sirali = [...listelenecek].sort((a,b) =>
-      siralama === 'tutar-azalan' ? b.tutar - a.tutar : a.tutar - b.tutar);
-    listeEl.innerHTML = ozetSatir + sirali.map(k => satirHtml(k, true)).join('');
-  } else {
-    // Tarih sıralaması: günlere gruplu. yeni = yeni gün üstte, eski = eski gün üstte.
-    const gruplar = {};
-    listelenecek.forEach(k => (gruplar[k.tarih] ||= []).push(k));
-    const gunler = Object.keys(gruplar).sort((a,b) =>
-      siralama === 'eski' ? a.localeCompare(b) : b.localeCompare(a));
-    listeEl.innerHTML = ozetSatir + gunler.map(gun => `
-      <div class="gun">${gunEtiket(gun)}</div>
-      ${gruplar[gun].map(k => satirHtml(k, false)).join('')}
-    `).join('');
-  }
-
-  listeEl.querySelectorAll('.sil').forEach(b => b.onclick = () => sil(b.dataset.id));
-  listeEl.querySelectorAll('.duzenle').forEach(b => b.onclick = () => duzenle(b.dataset.id));
-
-  kategoriPaneliCiz();
-  limitPaneliCiz();
-  sablonPaneliCiz();
-}
-
-/* Kısa tarih: "15 Tem" gibi. */
-function kisaTarih(t){
-  const d = new Date(t + 'T00:00:00');
-  return d.toLocaleDateString('tr-TR', { day:'numeric', month:'short' });
-}
-
-/* ═══════════════════════════════════════════════════════════════
-   9) BAĞLANTILAR
-   ═══════════════════════════════════════════════════════════════ */
-document.getElementById('tarih').value = bugun();
-document.getElementById('ekle').onclick = ekle;
-document.getElementById('vazgec').onclick = formuTemizle;
-document.getElementById('turGider').onclick = () => turSec('gider');
-document.getElementById('turGelir').onclick = () => turSec('gelir');
-document.getElementById('katEkleBtn').onclick = kategoriEkle;
-document.getElementById('katAd').addEventListener('keydown', e => e.key==='Enter' && kategoriEkle());
-document.getElementById('sabEkleBtn').onclick = sablonEkle;
-document.getElementById('geri').onclick  = () => { ay = ayKaydir(ay,-1); ciz(); };
-document.getElementById('ileri').onclick = () => { ay = ayKaydir(ay, 1); ciz(); };
-document.getElementById('arama').addEventListener('input', e => { arama = e.target.value; ciz(); });
-document.getElementById('filtreKat').addEventListener('change', e => { filtreKategori = e.target.value; ciz(); });
-document.getElementById('siralama').addEventListener('change', e => { siralama = e.target.value; ciz(); });
-document.getElementById('yilOzetBtn').onclick = yilOzetiniAc;
-document.getElementById('ayarBtn').onclick = ayarlariAc;
-document.getElementById('ayarKapat').onclick = ayarlariKapat;
-document.getElementById('ayarModal').addEventListener('click', e => {
-  if (e.target.id === 'ayarModal') ayarlariKapat();
-});
-document.getElementById('yilKapat').onclick = yilOzetiniKapat;
-document.getElementById('yilGeri').onclick = () => { seciliYil--; yilOzetiniCiz(); };
-document.getElementById('yilIleri').onclick = () => { seciliYil++; yilOzetiniCiz(); };
-document.getElementById('yilModal').addEventListener('click', e => {
-  if (e.target.id === 'yilModal') yilOzetiniKapat();   // dışına tıklayınca kapat
-});
-['tutar','aciklama'].forEach(id =>
-  document.getElementById(id).addEventListener('keydown', e => e.key==='Enter' && ekle()));
-
-document.getElementById('csv').onclick = () => {
-  const satirlar = [['Tarih','Tür','Kategori','Açıklama','Tutar']].concat(
-    kayitlar.filter(k => ayOf(k.tarih)===ay)
-      .map(k => [k.tarih, k.tur==='gelir'?'Gelir':'Gider',
-                 k.tur==='gelir'?'':katBul(k.kategori).ad,
-                 k.aciklama, String(k.tutar).replace('.',',')]));
-  const csv = '\uFEFF' + satirlar.map(s =>
-    s.map(h => `"${String(h).replace(/"/g,'""')}"`).join(';')).join('\n');
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
-  a.download = `harcamalar-${ay}.csv`;
-  a.click();
-};
-document.getElementById('ayTemizle').onclick = ayiTemizle;
-
-// Kayıtlı temayı uygula (grafik renkleri için Chart varsayılanlarından önce).
-try { temaUygula(localStorage.getItem('butce:tema') || 'gece'); } catch { temaUygula('gece'); }
-
-// Grafik yazı/ızgara renkleri karanlık zeminde okunur olsun.
-if (window.Chart) {
-  Chart.defaults.color = cssRenk('--ikincil');
-  Chart.defaults.borderColor = cssRenk('--cizgi');
-}
-baslat();
-</script>
-
-<!--
-═══════════════════════════════════════════════════════════════════
-SUPABASE TABLOSU — SQL Editor'a yapıştır, çalıştır (şablonun 4. adımı)
-═══════════════════════════════════════════════════════════════════
-
-create table harcamalar (
-  id uuid default gen_random_uuid() primary key,
-  user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  tutar numeric not null,
-  kategori text not null,
-  aciklama text default '',
-  tarih date not null,
-  created_at timestamp default now()
-);
-
-alter table harcamalar enable row level security;
-
--- Herkes yalnızca kendi satırlarını görür ve değiştirir.
--- Lisans tablosundaki "herkes okuyabilir" politikasından farkı bu:
--- burada kişisel veri var, açık okuma olmamalı.
-create policy "kendi kayitlarini gorur"    on harcamalar for select using (auth.uid() = user_id);
-create policy "kendi kaydini ekler"        on harcamalar for insert with check (auth.uid() = user_id);
-create policy "kendi kaydini siler"        on harcamalar for delete using (auth.uid() = user_id);
-create policy "kendi kaydini gunceller"    on harcamalar for update using (auth.uid() = user_id);
-
--- ─── v1.3: KATEGORİLER TABLOSU ───
-create table kategoriler (
-  user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  id text not null,
-  ad text not null,
-  renk text not null,
-  created_at timestamp default now(),
-  primary key (user_id, id)
-);
-alter table kategoriler enable row level security;
-create policy "kendi kategorilerini gorur"   on kategoriler for select using (auth.uid() = user_id);
-create policy "kendi kategorisini ekler"     on kategoriler for insert with check (auth.uid() = user_id);
-create policy "kendi kategorisini siler"     on kategoriler for delete using (auth.uid() = user_id);
-create policy "kendi kategorisini gunceller" on kategoriler for update using (auth.uid() = user_id);
-
--- ─── v1.4: LİMİTLER TABLOSU ───
-create table limitler (
-  user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  kategori text not null,
-  limit_tutar numeric not null,
-  primary key (user_id, kategori)
-);
-alter table limitler enable row level security;
-create policy "kendi limitlerini gorur"   on limitler for select using (auth.uid() = user_id);
-create policy "kendi limitini ekler"      on limitler for insert with check (auth.uid() = user_id);
-create policy "kendi limitini siler"      on limitler for delete using (auth.uid() = user_id);
-create policy "kendi limitini gunceller"  on limitler for update using (auth.uid() = user_id);
-
--- ─── v1.7: TEKRARLAYAN İŞLEMLER ───
-alter table harcamalar add column sablon_id text default null;
-create table sablonlar (
-  user_id uuid not null default auth.uid() references auth.users on delete cascade,
-  id text not null,
-  ad text default '',
-  tutar numeric not null,
-  kategori text not null,
-  tur text not null default 'gider',
-  gun int not null default 1,
-  created_at timestamp default now(),
-  primary key (user_id, id)
-);
-alter table sablonlar enable row level security;
-create policy "kendi sablonlarini gorur"   on sablonlar for select using (auth.uid() = user_id);
-create policy "kendi sablonunu ekler"      on sablonlar for insert with check (auth.uid() = user_id);
-create policy "kendi sablonunu siler"      on sablonlar for delete using (auth.uid() = user_id);
-create policy "kendi sablonunu gunceller"  on sablonlar for update using (auth.uid() = user_id);
--->
+    renderAll();
+  </script>
 </body>
 </html>
