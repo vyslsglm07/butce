@@ -1235,7 +1235,6 @@
           await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txItem);
         }
         return 'upcoming';
-      }
       } else {
         const nextTx = {
           type: sourceItem.type,
@@ -1385,23 +1384,6 @@
             renderAll();
           } else {
             await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txFutureItem);
-            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
-          }
-          return;
-        }
-
-        monthPicker.value = dateVal.slice(0, 7);
-          closeTxModal();
-
-          if (isOfflineMode) {
-            transactions.push({ id: 'id_' + Date.now(), ...txFutureItem });
-            upcomingPayments.push({ id: 'up_' + Date.now() + '_1', ...upItem });
-            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
-            localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-            renderAll();
-              } else {
-            await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txFutureItem);
-            await db.collection('households').doc(currentHouseholdId).collection('upcoming').add(upItem);
             if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
           }
           return;
