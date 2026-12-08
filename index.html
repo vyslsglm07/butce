@@ -318,6 +318,16 @@
         </div>
 
         <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Ödeme Yöntemi</label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" id="payCardBtn" onclick="setPaymentMethod('card')" class="py-2 px-2 text-xs font-semibold rounded-xl border border-indigo-300 bg-indigo-50 text-indigo-700 transition cursor-pointer">💳 Kredi Kartı</button>
+            <button type="button" id="payCashBtn" onclick="setPaymentMethod('cash')" class="py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-600 transition cursor-pointer">💵 Nakit</button>
+            <button type="button" id="payDebitBtn" onclick="setPaymentMethod('debit')" class="py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-600 transition cursor-pointer">🏦 Banka / EFT</button>
+          </div>
+          <input type="hidden" id="txPaymentMethod" value="card" />
+        </div>
+
+        <div>
           <label class="block text-xs font-semibold text-slate-600 mb-1">Açıklama</label>
           <input type="text" id="txDesc" required placeholder="Örn: Haftalık market alışverişi" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
         </div>
@@ -1118,39 +1128,51 @@
     // =========================================================================
     async function saveTransaction(e) {
       e.preventDefault();
-      const id = document.getElementById('txId').value;
-      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const item = {
-        type: document.getElementById('txType').value,
-        paymentMethod: document.getElementById('txPaymentMethod').value || 'card',
-        amount: parseFloat(document.getElementById('txAmount').value),
-        category: document.getElementById('txCategory').value,
-        date: document.getElementById('txDate').value,
-        desc: document.getElementById('txDesc').value.trim(),
-        addedBy: authorName,
-        updatedAt: new Date().toISOString()
-      };
-
-      monthPicker.value = item.date.slice(0, 7);
-      closeTxModal();
-
-      if (isOfflineMode) {
-        if (id) {
-          const idx = transactions.findIndex(t => t.id === id);
-          if (idx > -1) transactions[idx] = { id, ...item };
-        } else {
-          transactions.push({ id: 'id_' + Date.now(), ...item });
+      try {
+        const id = document.getElementById('txId').value;
+        const amountVal = parseFloat(document.getElementById('txAmount').value);
+        if (isNaN(amountVal) || amountVal <= 0) {
+          alert('Lütfen geçerli bir tutar girin.');
+          return;
         }
-        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-        renderAll();
-        return;
-      }
+        const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+        const payEl = document.getElementById('txPaymentMethod');
+        const dateVal = document.getElementById('txDate').value || `${monthPicker.value}-01`;
+        const item = {
+          type: document.getElementById('txType').value || 'expense',
+          paymentMethod: payEl ? (payEl.value || 'card') : 'card',
+          amount: amountVal,
+          category: document.getElementById('txCategory').value,
+          date: dateVal,
+          desc: document.getElementById('txDesc').value.trim(),
+          addedBy: authorName,
+          updatedAt: new Date().toISOString()
+        };
 
-      const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
-      if (id) {
-        await colRef.doc(id).update(item);
-      } else {
-        await colRef.add(item);
+        monthPicker.value = dateVal.slice(0, 7);
+        closeTxModal();
+
+        if (isOfflineMode) {
+          if (id) {
+            const idx = transactions.findIndex(t => t.id === id);
+            if (idx > -1) transactions[idx] = { id, ...item };
+          } else {
+            transactions.push({ id: 'id_' + Date.now(), ...item });
+          }
+          localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+          renderAll();
+          return;
+        }
+
+        const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
+        if (id) {
+          await colRef.doc(id).update(item);
+        } else {
+          await colRef.add(item);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Kayıt sırasında hata oluştu: ' + (err.message || err));
       }
     }
 
