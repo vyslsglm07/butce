@@ -306,6 +306,7 @@
           <strong id="upcomingTotalAmount" class="text-sm font-bold text-amber-800">₺0,00</strong>
         </div>
 
+        <div id="upcomingReminderBanner" class="hidden p-3 rounded-xl bg-rose-50/90 border border-rose-200 text-xs text-rose-900 space-y-1.5"></div>
         <div id="upcomingList" class="space-y-2.5 max-h-[680px] overflow-y-auto pr-1"></div>
 
         <div id="emptyUpcomingMsg" class="hidden py-8 px-3 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
@@ -881,184 +882,6 @@
         closeConfigModal();
         document.getElementById('firebaseWarning').classList.add('hidden');
         fetchLiveRates();
-
-    // =========================================================================
-    // ÖDEMESİ GELECEK BİLGİLER İŞLEMLERİ
-    // =========================================================================
-    function populateUpcomingCategories(selectedCat = null) {
-      const sel = document.getElementById('upCategory');
-      sel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
-      if (selectedCat) sel.value = selectedCat;
-    }
-
-    function openUpcomingModal(editItem = null) {
-      populateUpcomingCategories(editItem ? editItem.category : 'Faturalar & Abonelik');
-      document.getElementById('upcomingModal').classList.remove('hidden');
-      if (editItem) {
-        document.getElementById('upcomingModalTitle').textContent = 'Gelecek Ödemeyi Düzenle';
-        document.getElementById('upId').value = editItem.id;
-        document.getElementById('upTitle').value = editItem.title;
-        document.getElementById('upAmount').value = editItem.amount;
-        document.getElementById('upDueDate').value = editItem.dueDate || `${monthPicker.value}-15`;
-        document.getElementById('upPaymentMethod').value = editItem.paymentMethod || 'debit';
-      } else {
-        document.getElementById('upcomingModalTitle').textContent = 'Yeni Gelecek Ödeme';
-        document.getElementById('upcomingForm').reset();
-        document.getElementById('upId').value = '';
-        populateUpcomingCategories('Faturalar & Abonelik');
-        document.getElementById('upDueDate').value = `${monthPicker.value}-20`;
-        document.getElementById('upPaymentMethod').value = 'debit';
-      }
-    }
-
-    function closeUpcomingModal() {
-      document.getElementById('upcomingModal').classList.add('hidden');
-    }
-
-    async function saveUpcomingPayment(e) {
-      e.preventDefault();
-      try {
-        const id = document.getElementById('upId').value;
-        const amountVal = parseFloat(document.getElementById('upAmount').value);
-        if (isNaN(amountVal) || amountVal <= 0) {
-          alert('Lütfen geçerli bir tutar girin.');
-          return;
-        }
-        const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-        const dueDateVal = document.getElementById('upDueDate').value || `${monthPicker.value}-15`;
-        const item = {
-          title: document.getElementById('upTitle').value.trim(),
-          amount: amountVal,
-          dueDate: dueDateVal,
-          category: document.getElementById('upCategory').value,
-          paymentMethod: document.getElementById('upPaymentMethod').value || 'debit',
-          addedBy: authorName,
-          updatedAt: new Date().toISOString()
-        };
-
-        closeUpcomingModal();
-
-        if (isOfflineMode) {
-          if (id) {
-            const idx = upcomingPayments.findIndex(u => u.id === id);
-            if (idx > -1) upcomingPayments[idx] = { id, ...item };
-          } else {
-            upcomingPayments.push({ id: 'up_' + Date.now(), ...item });
-          }
-          localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
-          renderUpcomingPayments();
-          return;
-        }
-
-        const colRef = db.collection('households').doc(currentHouseholdId).collection('upcoming');
-        if (id) {
-          await colRef.doc(id).update(item);
-        } else {
-          await colRef.add(item);
-        }
-      } catch (err) {
-        console.error(err);
-        alert('Gelecek ödeme kaydedilirken hata oluştu: ' + (err.message || err));
-      }
-    }
-
-    async function markUpcomingPaid(id) {
-      const up = upcomingPayments.find(x => x.id === id);
-      if (!up) return;
-      if (!confirm(`"${up.title}" (${formatCurrency(up.amount)}) ödemesini gider olarak işleyip listeden kaldırmak istiyor musunuz?`)) return;
-
-      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const txDate = up.dueDate || `${monthPicker.value}-${String(today.getDate()).padStart(2, '0')}`;
-      const txItem = {
-        type: 'expense',
-        paymentMethod: up.paymentMethod || 'debit',
-        amount: Number(up.amount || 0),
-        category: up.category || 'Faturalar & Abonelik',
-        date: txDate,
-        desc: up.title,
-        addedBy: authorName,
-        updatedAt: new Date().toISOString()
-      };
-
-      if (isOfflineMode) {
-        transactions.push({ id: 'id_' + Date.now(), ...txItem });
-        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
-        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
-        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
-        renderAll();
-        renderUpcomingPayments();
-        return;
-      }
-
-      await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txItem);
-      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
-    }
-
-    async function deleteUpcomingPayment(id) {
-      if (!confirm('Bu gelecek ödeme kaydını silmek istediğinize emin misiniz?')) return;
-      if (isOfflineMode) {
-        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
-        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
-        renderUpcomingPayments();
-        return;
-      }
-      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
-    }
-
-    function renderUpcomingPayments() {
-      const listEl = document.getElementById('upcomingList');
-      const emptyEl = document.getElementById('emptyUpcomingMsg');
-      const countEl = document.getElementById('upcomingCountBadge');
-      const totalEl = document.getElementById('upcomingTotalAmount');
-      if (!listEl) return;
-
-      const sorted = [...upcomingPayments].sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
-      const total = sorted.reduce((s, u) => s + Number(u.amount || 0), 0);
-
-      if (countEl) countEl.textContent = String(sorted.length);
-      if (totalEl) totalEl.textContent = formatCurrency(total);
-
-      if (sorted.length === 0) {
-        listEl.innerHTML = '';
-        if (emptyEl) emptyEl.classList.remove('hidden');
-        return;
-      }
-
-      if (emptyEl) emptyEl.classList.add('hidden');
-      listEl.innerHTML = sorted.map(u => {
-        const dateStr = u.dueDate
-          ? new Date(u.dueDate).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
-          : '-';
-        return `
-          <div class="p-3 rounded-xl border border-slate-200/90 bg-slate-50/60 hover:bg-white transition space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="font-semibold text-xs text-slate-900 truncate">${u.title}</div>
-                <div class="flex flex-wrap items-center gap-1 mt-1">
-                  <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100/80 text-amber-800">📅 ${dateStr}</span>
-                  <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600">${u.category || 'Gider'}</span>
-                </div>
-              </div>
-              <div class="text-right shrink-0">
-                <div class="text-xs font-bold text-rose-600">${formatCurrency(u.amount)}</div>
-                <div class="text-[10px] text-slate-400">${u.addedBy || 'Ortak'}</div>
-              </div>
-            </div>
-            <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between gap-1.5">
-              <div class="flex items-center gap-1">
-                <button type="button" onclick='openUpcomingModal(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="text-[11px] text-slate-400 hover:text-indigo-600 px-1 cursor-pointer">Düzenle</button>
-                <button type="button" onclick="deleteUpcomingPayment('${u.id}')" class="text-[11px] text-slate-400 hover:text-rose-600 px-1 cursor-pointer">Sil</button>
-              </div>
-              <button type="button" onclick="markUpcomingPaid('${u.id}')" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer">
-                ✓ Ödendi
-              </button>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    renderUpcomingPayments();
         initFirebase();
         alert('Firebase ayarları kaydedildi!');
       } catch (e) {
@@ -1066,7 +889,7 @@
       }
     }
 
-    // =========================================================================
+// =========================================================================
     // BİRİKİM HEDEFLERİ (NAKİT & GRAM ALTIN) İŞLEMLERİ
     // =========================================================================
     function formatGold(val) {
@@ -1416,6 +1239,32 @@
           addedBy: authorName,
           updatedAt: new Date().toISOString()
         };
+
+        const todayIso = getTodayIsoStr();
+        const isFutureExpense = !id && item.type === 'expense' && dateVal > todayIso;
+
+        if (isFutureExpense) {
+          const upItem = {
+            title: item.desc,
+            amount: item.amount,
+            dueDate: dateVal,
+            category: item.category,
+            paymentMethod: item.paymentMethod,
+            addedBy: authorName,
+            updatedAt: new Date().toISOString()
+          };
+          closeTxModal();
+
+          if (isOfflineMode) {
+            upcomingPayments.push({ id: 'up_' + Date.now(), ...upItem });
+            localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+            renderUpcomingPayments();
+          } else {
+            await db.collection('households').doc(currentHouseholdId).collection('upcoming').add(upItem);
+          }
+          alert('Tarihi bugünden ileri bir gider olduğu için otomatik olarak "Ödemesi Gelecekler" listesine eklendi.');
+          return;
+        }
 
         monthPicker.value = dateVal.slice(0, 7);
         closeTxModal();
@@ -1832,7 +1681,278 @@
       }).join('');
     }
 
-    initFirebase();
+
+    // =========================================================================
+    // ÖDEMESİ GELECEK BİLGİLER İŞLEMLERİ
+    // =========================================================================
+    function getTodayIsoStr() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    }
+
+    function populateUpcomingCategories(selectedCat = null) {
+      const sel = document.getElementById('upCategory');
+      if (!sel) return;
+      sel.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+      if (selectedCat) sel.value = selectedCat;
+    }
+
+    function openUpcomingModal(editItem = null) {
+      populateUpcomingCategories(editItem ? editItem.category : 'Faturalar & Abonelik');
+      const modal = document.getElementById('upcomingModal');
+      if (!modal) return;
+      modal.classList.remove('hidden');
+      if (editItem) {
+        document.getElementById('upcomingModalTitle').textContent = 'Gelecek Ödemeyi Düzenle';
+        document.getElementById('upId').value = editItem.id;
+        document.getElementById('upTitle').value = editItem.title;
+        document.getElementById('upAmount').value = editItem.amount;
+        document.getElementById('upDueDate').value = editItem.dueDate || `${monthPicker.value}-15`;
+        document.getElementById('upPaymentMethod').value = editItem.paymentMethod || 'debit';
+      } else {
+        document.getElementById('upcomingModalTitle').textContent = 'Yeni Gelecek Ödeme';
+        document.getElementById('upcomingForm').reset();
+        document.getElementById('upId').value = '';
+        populateUpcomingCategories('Faturalar & Abonelik');
+        document.getElementById('upDueDate').value = `${monthPicker.value}-20`;
+        document.getElementById('upPaymentMethod').value = 'debit';
+      }
+    }
+
+    function closeUpcomingModal() {
+      const modal = document.getElementById('upcomingModal');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    async function saveUpcomingPayment(e) {
+      e.preventDefault();
+      try {
+        const id = document.getElementById('upId').value;
+        const amountVal = parseFloat(document.getElementById('upAmount').value);
+        if (isNaN(amountVal) || amountVal <= 0) {
+          alert('Lütfen geçerli bir tutar girin.');
+          return;
+        }
+        const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+        const dueDateVal = document.getElementById('upDueDate').value || `${monthPicker.value}-15`;
+        const item = {
+          title: document.getElementById('upTitle').value.trim(),
+          amount: amountVal,
+          dueDate: dueDateVal,
+          category: document.getElementById('upCategory').value,
+          paymentMethod: document.getElementById('upPaymentMethod').value || 'debit',
+          addedBy: authorName,
+          updatedAt: new Date().toISOString()
+        };
+
+        closeUpcomingModal();
+
+        if (isOfflineMode) {
+          if (id) {
+            const idx = upcomingPayments.findIndex(u => u.id === id);
+            if (idx > -1) upcomingPayments[idx] = { id, ...item };
+          } else {
+            upcomingPayments.push({ id: 'up_' + Date.now(), ...item });
+          }
+          localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+          renderUpcomingPayments();
+          return;
+        }
+
+        const colRef = db.collection('households').doc(currentHouseholdId).collection('upcoming');
+        if (id) {
+          await colRef.doc(id).update(item);
+        } else {
+          await colRef.add(item);
+        }
+      } catch (err) {
+        console.error(err);
+        alert('Gelecek ödeme kaydedilirken hata oluştu: ' + (err.message || err));
+      }
+    }
+
+    async function markUpcomingPaid(id) {
+      const up = upcomingPayments.find(x => x.id === id);
+      if (!up) return;
+      if (!confirm(`"${up.title}" (${formatCurrency(up.amount)}) ödemesini gider olarak işleyip listeden kaldırmak istiyor musunuz?`)) return;
+
+      const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
+      const txDate = up.dueDate || `${monthPicker.value}-${String(today.getDate()).padStart(2, '0')}`;
+      const txItem = {
+        type: 'expense',
+        paymentMethod: up.paymentMethod || 'debit',
+        amount: Number(up.amount || 0),
+        category: up.category || 'Faturalar & Abonelik',
+        date: txDate,
+        desc: up.title,
+        addedBy: authorName,
+        updatedAt: new Date().toISOString()
+      };
+
+      if (isOfflineMode) {
+        transactions.push({ id: 'id_' + Date.now(), ...txItem });
+        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
+        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+        renderAll();
+        renderUpcomingPayments();
+        return;
+      }
+
+      await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txItem);
+      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
+    }
+
+    async function deleteUpcomingPayment(id) {
+      if (!confirm('Bu gelecek ödeme kaydını silmek istediğinize emin misiniz?')) return;
+      if (isOfflineMode) {
+        upcomingPayments = upcomingPayments.filter(x => x.id !== id);
+        localStorage.setItem('evbutce_offline_upcoming', JSON.stringify(upcomingPayments));
+        renderUpcomingPayments();
+        return;
+      }
+      await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(id).delete();
+    }
+
+    let notifiedUpcomingKeys = new Set();
+
+    function getDayDiffFromToday(dateStr) {
+      if (!dateStr) return 9999;
+      const parts = dateStr.split('-').map(Number);
+      if (parts.length !== 3) return 9999;
+      const now = new Date();
+      const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const targetMid = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+      return Math.round((targetMid - todayMid) / 86400000);
+    }
+
+    function triggerBrowserReminder(urgentList) {
+      if (!('Notification' in window) || Notification.permission !== 'granted' || !urgentList.length) return;
+      const key = `${getTodayIsoStr()}_${urgentList.map(u => u.id).join(',')}`;
+      if (notifiedUpcomingKeys.has(key)) return;
+      notifiedUpcomingKeys.add(key);
+      const total = urgentList.reduce((s, u) => s + Number(u.amount || 0), 0);
+      new Notification('EvBütçe Pro — Yaklaşan Ödeme Hatırlatması', {
+        body: `${urgentList.length} ödeme vadesi geldi/yaklaştı (Toplam: ${formatCurrency(total)}).`
+      });
+    }
+
+    function requestReminderPermission() {
+      if (!('Notification' in window)) {
+        alert('Bu tarayıcı masaüstü/telefon bildirimi desteklemiyor; paneldeki renkli uyarılar aktif.');
+        return;
+      }
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          renderUpcomingPayments();
+          alert('Tarayıcı hatırlatıcı bildirimleri açıldı.');
+        } else {
+          alert('Bildirim izni verilmedi; yaklaşan ödemeler panelde görsel olarak uyarılmaya devam edecek.');
+        }
+      });
+    }
+
+    function renderUpcomingPayments() {
+      const listEl = document.getElementById('upcomingList');
+      const emptyEl = document.getElementById('emptyUpcomingMsg');
+      const countEl = document.getElementById('upcomingCountBadge');
+      const totalEl = document.getElementById('upcomingTotalAmount');
+      const bannerEl = document.getElementById('upcomingReminderBanner');
+      if (!listEl) return;
+
+      const sorted = [...upcomingPayments].sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+      const total = sorted.reduce((s, u) => s + Number(u.amount || 0), 0);
+
+      if (countEl) countEl.textContent = String(sorted.length);
+      if (totalEl) totalEl.textContent = formatCurrency(total);
+
+      const urgentItems = sorted.filter(u => getDayDiffFromToday(u.dueDate) <= 3);
+      if (bannerEl) {
+        if (urgentItems.length > 0) {
+          const overdueCount = urgentItems.filter(u => getDayDiffFromToday(u.dueDate) < 0).length;
+          const todayCount = urgentItems.filter(u => getDayDiffFromToday(u.dueDate) === 0).length;
+          const soonCount = urgentItems.filter(u => getDayDiffFromToday(u.dueDate) > 0).length;
+          const summaryParts = [];
+          if (overdueCount > 0) summaryParts.push(`${overdueCount} gecikmiş`);
+          if (todayCount > 0) summaryParts.push(`${todayCount} bugün`);
+          if (soonCount > 0) summaryParts.push(`${soonCount} 3 gün içinde`);
+
+          const notifBtn = ('Notification' in window && Notification.permission !== 'granted')
+            ? `<button type="button" onclick="requestReminderPermission()" class="underline font-bold text-rose-700 hover:text-rose-900 cursor-pointer">Bildirim İzni Ver</button>`
+            : '';
+
+          bannerEl.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold">🔔 Hatırlatıcı: ${summaryParts.join(', ')}</span>
+              ${notifBtn}
+            </div>
+            <div class="text-[11px] text-rose-800/90">Vadesi yaklaşan veya geçen ödemeleri kontrol edin.</div>
+          `;
+          bannerEl.classList.remove('hidden');
+          triggerBrowserReminder(urgentItems);
+        } else {
+          bannerEl.innerHTML = '';
+          bannerEl.classList.add('hidden');
+        }
+      }
+
+      if (sorted.length === 0) {
+        listEl.innerHTML = '';
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      if (emptyEl) emptyEl.classList.add('hidden');
+      listEl.innerHTML = sorted.map(u => {
+        const dateStr = u.dueDate
+          ? new Date(u.dueDate).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
+          : '-';
+        const diff = getDayDiffFromToday(u.dueDate);
+        let urgencyBadge = `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100/80 text-amber-800">📅 ${dateStr}</span>`;
+        let cardTone = 'border-slate-200/90 bg-slate-50/60 hover:bg-white';
+
+        if (diff < 0) {
+          urgencyBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">⚠️ ${Math.abs(diff)} Gün Geçti (${dateStr})</span>`;
+          cardTone = 'border-rose-200 bg-rose-50/40 hover:bg-rose-50/70';
+        } else if (diff === 0) {
+          urgencyBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/90 text-amber-900">⏰ Bugün Son (${dateStr})</span>`;
+          cardTone = 'border-amber-300 bg-amber-50/50 hover:bg-amber-50/80';
+        } else if (diff <= 3) {
+          urgencyBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700">🔔 ${diff} Gün Kaldı (${dateStr})</span>`;
+          cardTone = 'border-indigo-200/90 bg-indigo-50/30 hover:bg-white';
+        }
+
+        return `
+          <div class="p-3 rounded-xl border ${cardTone} transition space-y-2">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-semibold text-xs text-slate-900 truncate">${u.title}</div>
+                <div class="flex flex-wrap items-center gap-1 mt-1">
+                  ${urgencyBadge}
+                  <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600">${u.category || 'Gider'}</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-bold text-rose-600">${formatCurrency(u.amount)}</div>
+                <div class="text-[10px] text-slate-400">${u.addedBy || 'Ortak'}</div>
+              </div>
+            </div>
+            <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between gap-1.5">
+              <div class="flex items-center gap-1">
+                <button type="button" onclick='openUpcomingModal(${JSON.stringify(u).replace(/'/g, "&#39;")})' class="text-[11px] text-slate-400 hover:text-indigo-600 px-1 cursor-pointer">Düzenle</button>
+                <button type="button" onclick="deleteUpcomingPayment('${u.id}')" class="text-[11px] text-slate-400 hover:text-rose-600 px-1 cursor-pointer">Sil</button>
+              </div>
+              <button type="button" onclick="markUpcomingPaid('${u.id}')" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer">
+                ✓ Ödendi
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    renderUpcomingPayments();
+        initFirebase();
   </script>
 </body>
 </html>
