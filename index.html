@@ -164,6 +164,25 @@
         </div>
       </section>
 
+      <!-- ARTI BAKİYE BİRİKİME AKTARMA KISAYOLU -->
+      <div id="surplusTransferBanner" class="hidden rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50/90 via-teal-50/70 to-amber-50/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs">
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-emerald-600 text-white">✨ ARTI BAKİYE</span>
+            <span id="surplusAmountText" class="text-sm font-bold text-emerald-900">₺0,00 fazla bakiye kaldı</span>
+          </div>
+          <p id="surplusHintText" class="text-xs text-slate-600">Bu fazlayı tek tıkla Nakit hedefinize ekleyebilir veya canlı kurla Gram Altın karşılığına çevirebilirsiniz.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button type="button" onclick="openSurplusTransferModal('cash')" class="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs transition cursor-pointer">
+            💵 Nakit Hedefe Aktar
+          </button>
+          <button type="button" onclick="openSurplusTransferModal('gold')" class="px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition cursor-pointer">
+            🪙 Gram Altına Çevir &amp; Aktar
+          </button>
+        </div>
+      </div>
+
       <!-- ORTAK BİRİKİM HEDEFLERİ (NAKİT ₺ & GRAM ALTIN) -->
       <section class="glass-card p-5 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -189,6 +208,9 @@
               <strong id="totalGoldSavedBadge" class="text-amber-700 ml-1">0,00 gr</strong>
               <span id="totalGoldTlEquiv" class="text-amber-700/90 font-semibold ml-1 text-[11px]">(≈ ₺0,00)</span>
             </div>
+            <button type="button" onclick="openRoundupVaultModal()" title="Bu ayki harcamaların üst 100₺'ye yuvarlanan küsuratını birikime çevir" class="px-3 py-2 text-xs font-semibold text-amber-900 bg-amber-100 hover:bg-amber-200/80 border border-amber-300/80 rounded-xl transition cursor-pointer">
+              🪙 Küsurat Kumbarası
+            </button>
             <button type="button" onclick="openGoalModal()" class="px-3.5 py-2 text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-xs transition cursor-pointer">
               + Hedef Ekle
             </button>
@@ -292,27 +314,27 @@
       </div>
 
       <!-- SAĞ BÖLGE: ÖDEMESİ GELECEK BİLGİLER (HAREKETLERDEN OTOMATİK) -->
-      <aside class="mt-6 2xl:mt-0 2xl:sticky 2xl:top-20 glass-card p-5 space-y-4">
-        <div class="flex items-start justify-between gap-2">
+      <aside class="mt-6 2xl:mt-0 2xl:sticky 2xl:top-20 bg-white border border-slate-200/90 rounded-2xl p-5 space-y-4 shadow-xs">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div>
-            <div class="flex items-center gap-1.5">
-              <h2 class="text-base font-bold text-slate-900">Ödemesi Gelecekler</h2>
-              <span id="upcomingCountBadge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">0</span>
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-bold tracking-tight text-slate-900">Ödemesi Gelecekler</h2>
+              <span id="upcomingCountBadge" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold bg-slate-900 text-white">0</span>
             </div>
-            <p class="text-xs text-slate-500 mt-0.5">Tarihi gelmemiş hareketler ve kalan günler</p>
+            <p class="text-[11px] text-slate-500 mt-0.5">Vadesi yaklaşan planlı giderler</p>
           </div>
         </div>
 
-        <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 flex items-center justify-between">
-          <span class="text-xs font-medium text-amber-900">Bekleyen Toplam</span>
-          <strong id="upcomingTotalAmount" class="text-sm font-bold text-amber-800">₺0,00</strong>
+        <div class="px-3.5 py-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between">
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Bekleyen Toplam</span>
+          <strong id="upcomingTotalAmount" class="text-sm font-bold tabular-nums text-slate-900">₺0,00</strong>
         </div>
 
-        <div id="upcomingReminderBanner" class="hidden p-3 rounded-xl bg-rose-50/90 border border-rose-200 text-xs text-rose-900 space-y-1.5"></div>
-        <div id="upcomingList" class="space-y-2.5 max-h-[680px] overflow-y-auto pr-1"></div>
+        <div id="upcomingReminderBanner" class="hidden px-3.5 py-2.5 rounded-xl bg-rose-50/80 border border-rose-200/80 text-[11px] text-rose-900 space-y-1"></div>
+        <div id="upcomingList" class="space-y-2.5 max-h-[680px] overflow-y-auto pr-0.5"></div>
 
-        <div id="emptyUpcomingMsg" class="hidden py-8 px-3 text-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 text-xs text-slate-500">
-          Tarihi bugünden ileri bekleyen ödeme bulunmuyor. <strong>+ Kayıt Ekle</strong> ile ileri tarihli gider girdiğinizde burada kalan gün sayısıyla görünür.
+        <div id="emptyUpcomingMsg" class="hidden py-8 px-3 text-center rounded-xl border border-dashed border-slate-200 bg-slate-50/60 text-xs text-slate-500">
+          Bekleyen gelecek ödeme bulunmuyor. İleri tarihli gider girdiğinizde kalan gün sayısıyla burada listelenir.
         </div>
       </aside>
     </main>
@@ -483,6 +505,89 @@
           <button id="goalStepSubmitBtn" type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer">Ekle</button>
         </div>
       </form>
+    </div>
+  </div>
+
+
+  <!-- ARTI BAKİYE BİRİKİME AKTARMA MODALI -->
+  <div id="surplusTransferModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 id="surplusModalTitle" class="text-lg font-bold text-slate-900">Artı Bakiyeyi Birikime Aktar</h3>
+        <button type="button" onclick="closeSurplusTransferModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <form onsubmit="submitSurplusTransfer(event)" class="space-y-4">
+        <input type="hidden" id="surplusTargetMode" value="cash" />
+
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-600">Seçili Ay Artı Bakiyesi:</span>
+          <strong id="surplusModalAvailable" class="text-sm font-bold text-emerald-700">₺0,00</strong>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Aktarılacak Tutar (₺)</label>
+          <input type="number" id="surplusTransferTlInput" step="0.01" min="0.01" required oninput="updateSurplusConversionPreview()" class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-base font-bold focus:ring-2 focus:ring-emerald-500 focus:outline-none" />
+          <div class="flex items-center gap-1.5 mt-2">
+            <button type="button" onclick="setSurplusPreset(1)" class="px-2 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">%100</button>
+            <button type="button" onclick="setSurplusPreset(0.5)" class="px-2 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">%50</button>
+            <button type="button" onclick="setSurplusPreset(0.25)" class="px-2 py-1 text-[11px] font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer">%25</button>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Hedef Seçin</label>
+          <select id="surplusGoalSelect" required onchange="updateSurplusConversionPreview()" class="w-full px-3 py-2.5 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-none"></select>
+        </div>
+
+        <div id="surplusConversionBox" class="p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-950 space-y-1"></div>
+
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer select-none">
+          <input type="checkbox" id="surplusRecordExpenseCb" checked class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500" />
+          <span class="text-xs text-slate-700">Bu aktarımı ay içindeki <strong>birikim çıkışı</strong> olarak hareketlere de işle</span>
+        </label>
+
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeSurplusTransferModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
+          <button type="submit" class="px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm cursor-pointer">Birikime Aktar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- KÜSURAT KUMBARASI MODALI (YARATICI ÖZELLİK) -->
+  <div id="roundupVaultModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 space-y-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900">🪙 Küsurat Kumbarası</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Harcamalarınızı üst basamağa yuvarlayıp farkı birikime atın</p>
+        </div>
+        <button type="button" onclick="closeRoundupVaultModal()" class="text-slate-400 hover:text-slate-600 text-xl leading-none cursor-pointer">&times;</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Yuvarlama Basamağı</label>
+          <select id="roundupStepSelect" onchange="recalcRoundupVault()" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white font-semibold focus:ring-2 focus:ring-amber-500 focus:outline-none">
+            <option value="100">Üst 100 ₺'ye</option>
+            <option value="500">Üst 500 ₺'ye</option>
+            <option value="1000">Üst 1.000 ₺'ye</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Aktarılacak Hedef</label>
+          <select id="roundupGoalSelect" onchange="recalcRoundupVault()" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:ring-2 focus:ring-amber-500 focus:outline-none"></select>
+        </div>
+      </div>
+
+      <div id="roundupSummaryCard" class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-1.5 text-xs"></div>
+
+      <div class="flex justify-end gap-2 pt-1">
+        <button type="button" onclick="closeRoundupVaultModal()" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer">İptal</button>
+        <button type="button" onclick="applyRoundupVault()" class="px-5 py-2 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 rounded-xl shadow-sm cursor-pointer">Kumbaraya At</button>
+      </div>
     </div>
   </div>
 
@@ -1658,6 +1763,7 @@
       balEl.textContent = formatCurrency(netBalance);
       balEl.className = `mt-3 text-2xl font-bold ${netBalance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
       document.getElementById('kpiSavingsRate').textContent = `%${savingsRate}`;
+      updateSurplusBanner(netBalance);
       document.getElementById('kpiSavingsBar').style.width = `${Math.min(100, savingsRate)}%`;
 
       renderCategoryChart(realizedTx);
@@ -1965,15 +2071,15 @@
           if (soonCount > 0) summaryParts.push(`${soonCount} 3 gün içinde`);
 
           const notifBtn = ('Notification' in window && Notification.permission !== 'granted')
-            ? `<button type="button" onclick="requestReminderPermission()" class="underline font-bold text-rose-700 hover:text-rose-900 cursor-pointer">Bildirim İzni Ver</button>`
+            ? `<button type="button" onclick="requestReminderPermission()" class="underline font-semibold text-rose-700 hover:text-rose-900 cursor-pointer">Bildirim İzni</button>`
             : '';
 
           bannerEl.innerHTML = `
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold">🔔 Hatırlatıcı: ${summaryParts.join(', ')}</span>
+              <span class="font-semibold text-rose-900">Vade Uyarısı: ${summaryParts.join(' · ')}</span>
               ${notifBtn}
             </div>
-            <div class="text-[11px] text-rose-800/90">Vadesi yaklaşan veya geçen ödemeleri kontrol edin.</div>
+            <p class="text-[11px] text-rose-800/80">Vadesi gelen ödemeleri onaylayarak giderlere işleyin.</p>
           `;
           bannerEl.classList.remove('hidden');
           triggerBrowserReminder(urgentItems);
@@ -1995,38 +2101,39 @@
           ? new Date(u.date).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
           : '-';
         const diff = getDayDiffFromToday(u.date);
-        let statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">⏳ ${diff} Gün Kaldı (${dateStr})</span>`;
-        let cardTone = 'border-emerald-200/90 bg-emerald-50/35 hover:bg-emerald-50/60';
+
+        let statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 tabular-nums">${diff} gün kaldı · ${dateStr}</span>`;
+        let cardTone = 'border-slate-200/90 bg-white hover:border-slate-300';
 
         if (diff < 0) {
-          statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">⚠️ ${Math.abs(diff)} Gün Geçti (${dateStr})</span>`;
-          cardTone = 'border-rose-200 bg-rose-50/40 hover:bg-rose-50/70';
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 tabular-nums">${Math.abs(diff)} gün gecikti · ${dateStr}</span>`;
+          cardTone = 'border-rose-200/90 bg-rose-50/25 hover:border-rose-300';
         } else if (diff === 0) {
-          statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-200/90 text-amber-900">⏰ Bugün Son (${dateStr})</span>`;
-          cardTone = 'border-amber-300 bg-amber-50/50 hover:bg-amber-50/80';
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/90 tabular-nums">Bugün son · ${dateStr}</span>`;
+          cardTone = 'border-amber-200/90 bg-amber-50/30 hover:border-amber-300';
         } else if (diff <= 3) {
-          statusBadge = `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900">🔔 ${diff} Gün Kaldı (${dateStr})</span>`;
-          cardTone = 'border-amber-200 bg-amber-50/40 hover:bg-amber-50/70';
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 tabular-nums">${diff} gün kaldı · ${dateStr}</span>`;
+          cardTone = 'border-amber-200/80 bg-white hover:border-amber-300';
         }
 
         return `
-          <div class="p-3 rounded-xl border ${cardTone} transition space-y-2">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
+          <div class="p-3.5 rounded-xl border ${cardTone} transition space-y-2.5">
+            <div class="flex items-start justify-between gap-2.5">
+              <div class="min-w-0 space-y-1.5">
                 <div class="font-semibold text-xs text-slate-900 truncate">${u.desc}</div>
-                <div class="flex flex-wrap items-center gap-1 mt-1">
+                <div class="flex flex-wrap items-center gap-1.5">
                   ${statusBadge}
-                  <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600">${u.category || 'Gider'}</span>
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600">${u.category || 'Gider'}</span>
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <div class="text-xs font-bold text-emerald-700">${formatCurrency(u.amount)}</div>
-                <div class="text-[10px] text-slate-400">${u.addedBy || 'Ortak'}</div>
+                <div class="text-xs font-bold tabular-nums text-slate-900">${formatCurrency(u.amount)}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${u.addedBy || 'Ortak'}</div>
               </div>
             </div>
-            <div class="pt-1.5 border-t border-slate-200/60 flex items-center justify-between gap-1.5">
-              <span class="text-[10px] text-slate-500">Bekliyor</span>
-              <button type="button" onclick="markUpcomingPaid('${u.id}')" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg transition cursor-pointer">
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span class="text-[10px] font-medium text-slate-400">Planlı ödeme</span>
+              <button type="button" onclick="markUpcomingPaid('${u.id}')" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/80 rounded-lg transition cursor-pointer">
                 ✓ Ödendi
               </button>
             </div>
