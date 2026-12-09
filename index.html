@@ -1747,6 +1747,18 @@
       return Boolean(t.isPending) || ((t.date || '') > todayIso && t.isPending !== false);
     }
 
+    function updateSurplusBanner(netBalance) {
+      const banner = document.getElementById('surplusTransferBanner');
+      const amtEl = document.getElementById('surplusAmountText');
+      if (!banner || !amtEl) return;
+      if (Number(netBalance || 0) > 0) {
+        amtEl.textContent = `${formatCurrency(netBalance)} fazla bakiye kaldı`;
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
     function renderAll() {
       const selectedMonth = monthPicker.value;
       const monthTx = transactions.filter(t => (t.date || '').startsWith(selectedMonth));
