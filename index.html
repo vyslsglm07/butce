@@ -750,33 +750,71 @@
     let goals = [];
     let budgets = { ...DEFAULT_BUDGETS };
     let liveRates = {
-      usdPerTry: null,   // 1 TRY kaç USD
-      tryPerUsd: null,   // 1 USD kaç TRY
-      tryPerGramGold: null, // 1 Gram Has Altın kaç TRY
+      usdPerTry: null,
+      tryPerUsd: null,
+      tryPerGramGold: null,
       updatedAt: null
     };
     let householdMembers = [];
     let categoryChartInstance = null;
     let trendChartInstance = null;
+    let currentMonthNetSurplus = 0;
+    let computedRoundupTotal = 0;
+    let notifiedUpcomingKeys = new Set();
 
     const today = new Date();
     const currentMonthStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
     const monthPicker = document.getElementById('monthPicker');
-    monthPicker.value = currentMonthStr;
-
-    monthPicker.addEventListener('change', renderAll);
-    document.getElementById('prevMonthBtn').addEventListener('click', () => changeMonth(-1));
-    document.getElementById('nextMonthBtn').addEventListener('click', () => changeMonth(1));
+    if (monthPicker) {
+      monthPicker.value = currentMonthStr;
+      monthPicker.addEventListener('change', () => renderAll());
+    }
+    document.getElementById('prevMonthBtn')?.addEventListener('click', () => changeMonth(-1));
+    document.getElementById('nextMonthBtn')?.addEventListener('click', () => changeMonth(1));
     document.addEventListener('click', (e) => {
-      if (!e.target.closest('.relative')) document.getElementById('exportMenu').classList.add('hidden');
+      if (!e.target.closest('.relative')) {
+        document.getElementById('exportMenu')?.classList.add('hidden');
+      }
     });
+
+    function getTodayIsoStr() {
+      const n = new Date();
+      return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+    }
+
+    function getDayDiffFromToday(dateStr) {
+      if (!dateStr) return 9999;
+      const parts = dateStr.split('-').map(Number);
+      if (parts.length !== 3) return 9999;
+      const now = new Date();
+      const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const targetMid = new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+      return Math.round((targetMid - todayMid) / 86400000);
+    }
+
+    function isFutureUnapprovedTx(t) {
+      const todayIso = getTodayIsoStr();
+      return Boolean(t.isPending) || ((t.date || '') > todayIso && t.isPending !== false);
+    }
+
+    function formatCurrency(val) {
+      return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(val || 0);
+    }
+
+    function formatGold(val) {
+      return `${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0)} gr`;
+    }
+
+    function formatUsd(val) {
+      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val || 0);
+    }
 
     function getFirebaseConfig() {
       try {
         const saved = localStorage.getItem('evbutce_firebase_config');
         if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed && parsed.apiKey) return parsed;
+          const cfgSaved = JSON.parse(saved);
+          if (cfgSaved && cfgSaved.apiKey) return cfgSaved;
         }
       } catch {}
       return DEFAULT_FIREBASE_CONFIG;
@@ -785,7 +823,7 @@
     function initFirebase() {
       const cfg = getFirebaseConfig();
       if (!cfg || !cfg.apiKey) {
-        document.getElementById('firebaseWarning').classList.remove('hidden');
+        document.getElementById('firebaseWarning')?.classList.remove('hidden');
         return;
       }
       try {
@@ -817,6 +855,9 @@
     }
 
     async function loginWithGoogle() {
+      if (!auth) {
+        initFirebase();
+      }
       if (!auth) {
         openConfigModal();
         return;
@@ -857,10 +898,10 @@
       const hhRef = db.collection('households').doc(currentHouseholdId);
       const hhSnap = await hhRef.get();
       if (hhSnap.exists) {
-        const members = hhSnap.data().members || [];
-        if (!members.some(m => m.uid === user.uid)) {
-          members.push({ uid: user.uid, name: user.displayName || user.email, email: user.email });
-          await hhRef.update({ members });
+        const currentMembers = hhSnap.data().members || [];
+        if (!currentMembers.some(m => m.uid === user.uid)) {
+          currentMembers.push({ uid: user.uid, name: user.displayName || user.email, email: user.email });
+          await hhRef.update({ members: currentMembers });
         }
       }
 
@@ -872,14 +913,16 @@
       if (unsubscribeHousehold) unsubscribeHousehold();
       if (unsubscribeGoals) unsubscribeGoals();
 
-      document.getElementById('myHouseholdCode').textContent = currentHouseholdId;
-      document.getElementById('householdSubtitle').textContent = `Ortak Hane Kodu: ${currentHouseholdId}`;
+      const codeEl = document.getElementById('myHouseholdCode');
+      const subEl = document.getElementById('householdSubtitle');
+      if (codeEl) codeEl.textContent = currentHouseholdId;
+      if (subEl) subEl.textContent = `Ortak Hane Kodu: ${currentHouseholdId}`;
 
       unsubscribeHousehold = db.collection('households').doc(currentHouseholdId).onSnapshot((doc) => {
         if (doc.exists) {
-          const data = doc.data();
-          budgets = data.budgets || { ...DEFAULT_BUDGETS };
-          householdMembers = data.members || [];
+          const hhData = doc.data();
+          budgets = hhData.budgets || { ...DEFAULT_BUDGETS };
+          householdMembers = hhData.members || [];
           renderHouseholdMembers();
           renderAll();
         }
@@ -896,7 +939,6 @@
           goals = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
           renderGoals();
         });
-
     }
 
     async function joinHousehold(e) {
@@ -915,14 +957,14 @@
         return;
       }
 
-      const members = targetSnap.data().members || [];
-      if (!members.some(m => m.uid === currentUser.uid)) {
-        members.push({
+      const targetMembers = targetSnap.data().members || [];
+      if (!targetMembers.some(m => m.uid === currentUser.uid)) {
+        targetMembers.push({
           uid: currentUser.uid,
           name: currentUser.displayName || currentUser.email,
           email: currentUser.email
         });
-        await targetRef.update({ members });
+        await targetRef.update({ members: targetMembers });
       }
 
       await db.collection('users').doc(currentUser.uid).set({
@@ -938,6 +980,7 @@
 
     function renderHouseholdMembers() {
       const el = document.getElementById('householdMembersList');
+      if (!el) return;
       if (!householdMembers.length) {
         el.innerHTML = '';
         return;
@@ -958,31 +1001,37 @@
       transactions = JSON.parse(localStorage.getItem('evbutce_offline_tx') || '[]');
       goals = JSON.parse(localStorage.getItem('evbutce_offline_goals') || '[]');
       budgets = JSON.parse(localStorage.getItem('evbutce_offline_budgets') || JSON.stringify(DEFAULT_BUDGETS));
-      document.getElementById('syncBadge').innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Yerel Mod';
-      document.getElementById('syncBadge').className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+      const badge = document.getElementById('syncBadge');
+      if (badge) {
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span> Yerel Mod';
+        badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+      }
       showAppScreen();
       renderAll();
       renderGoals();
-      renderUpcomingPayments();
     }
 
     function showAppScreen() {
-      document.getElementById('authScreen').classList.add('hidden');
-      document.getElementById('appScreen').classList.remove('hidden');
+      document.getElementById('authScreen')?.classList.add('hidden');
+      document.getElementById('appScreen')?.classList.remove('hidden');
       if (currentUser) {
-        document.getElementById('userNameShort').textContent = (currentUser.displayName || 'Hesap').split(' ')[0];
-        document.getElementById('userInfoHeader').textContent = currentUser.email || '';
+        const nameEl = document.getElementById('userNameShort');
+        const infoEl = document.getElementById('userInfoHeader');
+        if (nameEl) nameEl.textContent = (currentUser.displayName || 'Hesap').split(' ')[0];
+        if (infoEl) infoEl.textContent = currentUser.email || '';
         if (currentUser.photoURL) {
           const av = document.getElementById('userAvatar');
-          av.src = currentUser.photoURL;
-          av.classList.remove('hidden');
+          if (av) {
+            av.src = currentUser.photoURL;
+            av.classList.remove('hidden');
+          }
         }
       }
     }
 
     function showAuthScreen() {
-      document.getElementById('appScreen').classList.add('hidden');
-      document.getElementById('authScreen').classList.remove('hidden');
+      document.getElementById('appScreen')?.classList.add('hidden');
+      document.getElementById('authScreen')?.classList.remove('hidden');
     }
 
     async function logoutUser() {
@@ -993,20 +1042,25 @@
 
     function openConfigModal() {
       const existing = getFirebaseConfig();
-      if (existing) document.getElementById('firebaseConfigInput').value = JSON.stringify(existing, null, 2);
-      document.getElementById('configModal').classList.remove('hidden');
+      const inp = document.getElementById('firebaseConfigInput');
+      if (existing && inp) inp.value = JSON.stringify(existing, null, 2);
+      document.getElementById('configModal')?.classList.remove('hidden');
     }
-    function closeConfigModal() { document.getElementById('configModal').classList.add('hidden'); }
+
+    function closeConfigModal() {
+      document.getElementById('configModal')?.classList.add('hidden');
+    }
+
     function saveFirebaseConfig() {
       try {
         let raw = document.getElementById('firebaseConfigInput').value.trim();
         raw = raw.replace(/^const\s+\w+\s*=\s*/, '').replace(/;$/, '');
         const fixedJson = raw.replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-        const parsed = JSON.parse(fixedJson);
-        if (!parsed.apiKey || !parsed.projectId) throw new Error('apiKey ve projectId alanları zorunludur.');
-        localStorage.setItem('evbutce_firebase_config', JSON.stringify(parsed));
+        const parsedCfg = JSON.parse(fixedJson);
+        if (!parsedCfg.apiKey || !parsedCfg.projectId) throw new Error('apiKey ve projectId alanları zorunludur.');
+        localStorage.setItem('evbutce_firebase_config', JSON.stringify(parsedCfg));
         closeConfigModal();
-        document.getElementById('firebaseWarning').classList.add('hidden');
+        document.getElementById('firebaseWarning')?.classList.add('hidden');
         fetchLiveRates();
         initFirebase();
         alert('Firebase ayarları kaydedildi!');
@@ -1015,15 +1069,8 @@
       }
     }
 
-// =========================================================================
-    // BİRİKİM HEDEFLERİ (NAKİT & GRAM ALTIN) İŞLEMLERİ
-    // =========================================================================
-    function formatGold(val) {
-      return `${new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(val || 0)} gr`;
-    }
-
     function openGoalModal(editGoal = null) {
-      document.getElementById('goalModal').classList.remove('hidden');
+      document.getElementById('goalModal')?.classList.remove('hidden');
       if (editGoal) {
         document.getElementById('goalModalTitle').textContent = 'Birikim Hedefini Düzenle';
         document.getElementById('goalId').value = editGoal.id;
@@ -1035,7 +1082,7 @@
         document.getElementById('goalDeadline').value = editGoal.deadline || '';
       } else {
         document.getElementById('goalModalTitle').textContent = 'Yeni Birikim Hedefi';
-        document.getElementById('goalForm').reset();
+        document.getElementById('goalForm')?.reset();
         document.getElementById('goalId').value = '';
         document.getElementById('goalTotalCost').value = '';
         setGoalAssetType('cash');
@@ -1043,7 +1090,7 @@
     }
 
     function closeGoalModal() {
-      document.getElementById('goalModal').classList.add('hidden');
+      document.getElementById('goalModal')?.classList.add('hidden');
     }
 
     function setGoalAssetType(assetType) {
@@ -1055,27 +1102,27 @@
       const tgtInput = document.getElementById('goalTarget');
 
       if (assetType === 'gold') {
-        goldBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-amber-500 text-white shadow-sm transition';
-        cashBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
-        curLabel.textContent = 'Mevcut Altın (Gram)';
-        tgtLabel.textContent = 'Hedef Altın (Gram)';
-        tgtInput.placeholder = '100';
+        if (goldBtn) goldBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-amber-500 text-white shadow-sm transition';
+        if (cashBtn) cashBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        if (curLabel) curLabel.textContent = 'Mevcut Altın (Gram)';
+        if (tgtLabel) tgtLabel.textContent = 'Hedef Altın (Gram)';
+        if (tgtInput) tgtInput.placeholder = '100';
       } else {
-        cashBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-emerald-700 shadow-sm transition';
-        goldBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
-        curLabel.textContent = 'Mevcut Birikim (₺)';
-        tgtLabel.textContent = 'Hedef Tutar (₺)';
-        tgtInput.placeholder = '100000';
+        if (cashBtn) cashBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-emerald-700 shadow-sm transition';
+        if (goldBtn) goldBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        if (curLabel) curLabel.textContent = 'Mevcut Birikim (₺)';
+        if (tgtLabel) tgtLabel.textContent = 'Hedef Tutar (₺)';
+        if (tgtInput) tgtInput.placeholder = '100000';
       }
     }
 
     async function saveGoal(e) {
       e.preventDefault();
-      const id = document.getElementById('goalId').value;
+      const gId = document.getElementById('goalId').value;
       const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
       const currentNum = parseFloat(document.getElementById('goalCurrent').value) || 0;
       const rawCostVal = document.getElementById('goalTotalCost').value;
-      const existingGoal = id ? goals.find(g => g.id === id) : null;
+      const existingGoal = gId ? goals.find(item => item.id === gId) : null;
       const costNum = rawCostVal !== ''
         ? Math.max(0, parseFloat(rawCostVal) || 0)
         : (existingGoal && existingGoal.totalCost != null
@@ -1084,7 +1131,7 @@
                 ? Number((currentNum * liveRates.tryPerGramGold).toFixed(2))
                 : currentNum));
 
-      const item = {
+      const goalPayload = {
         assetType: document.getElementById('goalAssetType').value,
         title: document.getElementById('goalTitle').value.trim(),
         current: currentNum,
@@ -1098,11 +1145,11 @@
       closeGoalModal();
 
       if (isOfflineMode) {
-        if (id) {
-          const idx = goals.findIndex(g => g.id === id);
-          if (idx > -1) goals[idx] = { id, ...item };
+        if (gId) {
+          const i = goals.findIndex(item => item.id === gId);
+          if (i > -1) goals[i] = { id: gId, ...goalPayload };
         } else {
-          goals.push({ id: 'goal_' + Date.now(), ...item });
+          goals.push({ id: 'goal_' + Date.now(), ...goalPayload });
         }
         localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
         renderGoals();
@@ -1110,123 +1157,121 @@
       }
 
       const colRef = db.collection('households').doc(currentHouseholdId).collection('goals');
-      if (id) {
-        await colRef.doc(id).update(item);
+      if (gId) {
+        await colRef.doc(gId).update(goalPayload);
       } else {
-        await colRef.add(item);
+        await colRef.add(goalPayload);
       }
     }
 
-    function openGoalStepModal(goalId, mode) {
-      const g = goals.find(x => x.id === goalId);
-      if (!g) return;
-      const isGold = g.assetType === 'gold';
+    function openGoalStepModal(goalId, stepMode) {
+      const targetGoal = goals.find(x => x.id === goalId);
+      if (!targetGoal) return;
+      const isGoldGoal = targetGoal.assetType === 'gold';
       document.getElementById('goalStepId').value = goalId;
-      document.getElementById('goalStepMode').value = mode;
+      document.getElementById('goalStepMode').value = stepMode;
       document.getElementById('goalStepAmount').value = '';
       document.getElementById('goalStepCost').value = '';
-      document.getElementById('goalStepTitle').textContent = mode === 'add' ? `+ ${g.title} Ekle` : `- ${g.title} Çıkar`;
-      document.getElementById('goalStepSubtitle').textContent = `Mevcut: ${isGold ? formatGold(g.current) : formatCurrency(g.current)} / Hedef: ${isGold ? formatGold(g.target) : formatCurrency(g.target)}`;
-      document.getElementById('goalStepAmountLabel').textContent = isGold ? 'Gram Miktarı (gr)' : 'Tutar (₺)';
-      document.getElementById('goalStepCostLabel').textContent = isGold
-        ? (mode === 'add' ? 'Ödenen Toplam Tutar (₺) (Ort. Maliyet İçin)' : 'Satış / Çıkış Tutarı (₺)')
+      document.getElementById('goalStepTitle').textContent = stepMode === 'add' ? `+ ${targetGoal.title} Ekle` : `- ${targetGoal.title} Çıkar`;
+      document.getElementById('goalStepSubtitle').textContent = `Mevcut: ${isGoldGoal ? formatGold(targetGoal.current) : formatCurrency(targetGoal.current)} / Hedef: ${isGoldGoal ? formatGold(targetGoal.target) : formatCurrency(targetGoal.target)}`;
+      document.getElementById('goalStepAmountLabel').textContent = isGoldGoal ? 'Gram Miktarı (gr)' : 'Tutar (₺)';
+      document.getElementById('goalStepCostLabel').textContent = isGoldGoal
+        ? (stepMode === 'add' ? 'Ödenen Toplam Tutar (₺) (Ort. Maliyet İçin)' : 'Satış / Çıkış Tutarı (₺)')
         : 'İşlem Tutarı (₺) (İsteğe Bağlı)';
-      const btn = document.getElementById('goalStepSubmitBtn');
-      btn.textContent = mode === 'add' ? 'Birikime Ekle' : 'Birikimden Düş';
-      btn.className = mode === 'add'
-        ? 'px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer'
-        : 'px-5 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer';
-      document.getElementById('goalStepModal').classList.remove('hidden');
-      setTimeout(() => document.getElementById('goalStepAmount').focus(), 50);
+      const stepBtn = document.getElementById('goalStepSubmitBtn');
+      if (stepBtn) {
+        stepBtn.textContent = stepMode === 'add' ? 'Birikime Ekle' : 'Birikimden Düş';
+        stepBtn.className = stepMode === 'add'
+          ? 'px-5 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl cursor-pointer'
+          : 'px-5 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl cursor-pointer';
+      }
+      document.getElementById('goalStepModal')?.classList.remove('hidden');
+      setTimeout(() => document.getElementById('goalStepAmount')?.focus(), 50);
     }
 
     function closeGoalStepModal() {
-      document.getElementById('goalStepModal').classList.add('hidden');
+      document.getElementById('goalStepModal')?.classList.add('hidden');
     }
 
     async function submitGoalStep(e) {
       e.preventDefault();
-      const id = document.getElementById('goalStepId').value;
-      const mode = document.getElementById('goalStepMode').value;
+      const gId = document.getElementById('goalStepId').value;
+      const stepMode = document.getElementById('goalStepMode').value;
       const delta = parseFloat(document.getElementById('goalStepAmount').value) || 0;
       const stepCostRaw = document.getElementById('goalStepCost').value;
-      const g = goals.find(x => x.id === id);
-      if (!g || delta <= 0) return;
+      const targetGoal = goals.find(x => x.id === gId);
+      if (!targetGoal || delta <= 0) return;
 
       const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const curAmt = Number(g.current || 0);
-      const isGold = g.assetType === 'gold';
-      const fallbackUnit = isGold ? (liveRates.tryPerGramGold || 0) : 1;
-      const prevCost = g.totalCost != null ? Number(g.totalCost) : Number((curAmt * fallbackUnit).toFixed(2));
+      const curAmt = Number(targetGoal.current || 0);
+      const isGoldGoal = targetGoal.assetType === 'gold';
+      const fallbackUnit = isGoldGoal ? (liveRates.tryPerGramGold || 0) : 1;
+      const prevCost = targetGoal.totalCost != null ? Number(targetGoal.totalCost) : Number((curAmt * fallbackUnit).toFixed(2));
       const avgCost = curAmt > 0 ? (prevCost / curAmt) : fallbackUnit;
 
-      let nextVal = curAmt;
-      let nextCost = prevCost;
+      let updatedVal = curAmt;
+      let updatedCost = prevCost;
 
-      if (mode === 'add') {
-        nextVal = Number((curAmt + delta).toFixed(2));
+      if (stepMode === 'add') {
+        updatedVal = Number((curAmt + delta).toFixed(2));
         const addedCost = stepCostRaw !== '' ? Math.max(0, parseFloat(stepCostRaw) || 0) : Number((delta * fallbackUnit).toFixed(2));
-        nextCost = Number((prevCost + addedCost).toFixed(2));
+        updatedCost = Number((prevCost + addedCost).toFixed(2));
       } else {
         const actualSub = Math.min(curAmt, delta);
-        nextVal = Math.max(0, Number((curAmt - actualSub).toFixed(2)));
+        updatedVal = Math.max(0, Number((curAmt - actualSub).toFixed(2)));
         const removedCost = stepCostRaw !== '' ? Math.max(0, parseFloat(stepCostRaw) || 0) : Number((actualSub * avgCost).toFixed(2));
-        nextCost = Math.max(0, Number((prevCost - removedCost).toFixed(2)));
+        updatedCost = Math.max(0, Number((prevCost - removedCost).toFixed(2)));
       }
 
       closeGoalStepModal();
 
       if (isOfflineMode) {
-        g.current = nextVal;
-        g.totalCost = nextCost;
-        g.updatedBy = authorName;
+        targetGoal.current = updatedVal;
+        targetGoal.totalCost = updatedCost;
+        targetGoal.updatedBy = authorName;
         localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
         renderGoals();
         return;
       }
 
-      await db.collection('households').doc(currentHouseholdId).collection('goals').doc(id).update({
-        current: nextVal,
-        totalCost: nextCost,
+      await db.collection('households').doc(currentHouseholdId).collection('goals').doc(gId).update({
+        current: updatedVal,
+        totalCost: updatedCost,
         updatedBy: authorName,
         updatedAt: new Date().toISOString()
       });
     }
 
-    async function deleteGoal(id) {
+    async function deleteGoal(gId) {
       if (!confirm('Bu birikim hedefini silmek istediğinize emin misiniz?')) return;
       if (isOfflineMode) {
-        goals = goals.filter(g => g.id !== id);
+        goals = goals.filter(g => g.id !== gId);
         localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
         renderGoals();
         return;
       }
-      await db.collection('households').doc(currentHouseholdId).collection('goals').doc(id).delete();
-    }
-
-    function formatUsd(val) {
-      return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(val || 0);
+      await db.collection('households').doc(currentHouseholdId).collection('goals').doc(gId).delete();
     }
 
     async function fetchLiveRates(manual = false) {
-      const dot = document.getElementById('rateStatusDot');
-      const txt = document.getElementById('liveRatesText');
-      if (dot) dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-      if (manual && txt) txt.textContent = 'Güncelleniyor...';
+      const statusDot = document.getElementById('rateStatusDot');
+      const ratesText = document.getElementById('liveRatesText');
+      if (statusDot) statusDot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      if (manual && ratesText) ratesText.textContent = 'Güncelleniyor...';
 
       const endpoints = [
         'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/try.json',
         'https://latest.currency-api.pages.dev/v1/currencies/try.json'
       ];
 
-      for (const url of endpoints) {
+      for (const endpointUrl of endpoints) {
         try {
-          const res = await fetch(url, { cache: 'no-store' });
+          const res = await fetch(endpointUrl, { cache: 'no-store' });
           if (!res.ok) continue;
-          const data = await res.json();
-          if (data && data.try && data.try.usd && data.try.xau) {
-            const usdPerTry = Number(data.try.usd);
-            const xauPerTry = Number(data.try.xau); // 1 TRY = kaç ons altın
+          const rateJson = await res.json();
+          if (rateJson && rateJson.try && rateJson.try.usd && rateJson.try.xau) {
+            const usdPerTry = Number(rateJson.try.usd);
+            const xauPerTry = Number(rateJson.try.xau);
             const TROY_OZ_TO_GRAM = 31.1034768;
             liveRates = {
               usdPerTry,
@@ -1240,11 +1285,10 @@
             return;
           }
         } catch (err) {
-          console.warn('Kur kaynağından veri alınamadı:', url, err);
+          console.warn('Kur kaynağından veri alınamadı:', endpointUrl, err);
         }
       }
 
-      // Ağ hatası olursa son önbelleği kullan
       try {
         const cached = JSON.parse(localStorage.getItem('evbutce_cached_rates') || 'null');
         if (cached && cached.usdPerTry && cached.tryPerGramGold) {
@@ -1255,44 +1299,37 @@
         }
       } catch {}
 
-      if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-      if (txt) txt.textContent = 'Kur alınamadı (Yenile)';
+      if (statusDot) statusDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+      if (ratesText) ratesText.textContent = 'Kur alınamadı (Yenile)';
     }
 
     function updateRatesBadge(fromCache = false) {
-      const dot = document.getElementById('rateStatusDot');
-      const txt = document.getElementById('liveRatesText');
+      const statusDot = document.getElementById('rateStatusDot');
+      const ratesText = document.getElementById('liveRatesText');
       if (!liveRates.tryPerUsd || !liveRates.tryPerGramGold) return;
-      if (dot) dot.className = fromCache ? 'w-2 h-2 rounded-full bg-amber-500' : 'w-2 h-2 rounded-full bg-emerald-500';
+      if (statusDot) statusDot.className = fromCache ? 'w-2 h-2 rounded-full bg-amber-500' : 'w-2 h-2 rounded-full bg-emerald-500';
       const usdStr = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(liveRates.tryPerUsd);
       const grStr = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(liveRates.tryPerGramGold);
-      if (txt) txt.textContent = `1$ = ₺${usdStr} • Gr = ₺${grStr}`;
+      if (ratesText) ratesText.textContent = `1$ = ₺${usdStr} • Gr = ₺${grStr}`;
     }
 
     function renderGoals() {
       const grid = document.getElementById('goalsGrid');
       const emptyMsg = document.getElementById('emptyGoalsMsg');
+      if (!grid || !emptyMsg) return;
 
       const totalCash = goals.filter(g => (g.assetType || 'cash') === 'cash').reduce((s, g) => s + Number(g.current || 0), 0);
       const totalGold = goals.filter(g => g.assetType === 'gold').reduce((s, g) => s + Number(g.current || 0), 0);
 
-      document.getElementById('totalCashSavedBadge').textContent = formatCurrency(totalCash);
-      document.getElementById('totalGoldSavedBadge').textContent = formatGold(totalGold);
+      const cashBadge = document.getElementById('totalCashSavedBadge');
+      const goldBadge = document.getElementById('totalGoldSavedBadge');
+      if (cashBadge) cashBadge.textContent = formatCurrency(totalCash);
+      if (goldBadge) goldBadge.textContent = formatGold(totalGold);
 
       const cashUsdEl = document.getElementById('totalCashUsdEquiv');
       const goldTlEl = document.getElementById('totalGoldTlEquiv');
-
-      if (liveRates.usdPerTry) {
-        cashUsdEl.textContent = `(≈ ${formatUsd(totalCash * liveRates.usdPerTry)})`;
-      } else {
-        cashUsdEl.textContent = '';
-      }
-
-      if (liveRates.tryPerGramGold) {
-        goldTlEl.textContent = `(≈ ${formatCurrency(totalGold * liveRates.tryPerGramGold)})`;
-      } else {
-        goldTlEl.textContent = '';
-      }
+      if (cashUsdEl) cashUsdEl.textContent = liveRates.usdPerTry ? `(≈ ${formatUsd(totalCash * liveRates.usdPerTry)})` : '';
+      if (goldTlEl) goldTlEl.textContent = liveRates.tryPerGramGold ? `(≈ ${formatCurrency(totalGold * liveRates.tryPerGramGold)})` : '';
 
       if (goals.length === 0) {
         grid.innerHTML = '';
@@ -1402,12 +1439,9 @@
       }).join('');
     }
 
-    // =========================================================================
-    // GELİR / GİDER İŞLEMLERİ
-    // =========================================================================
     function shiftDateOneMonth(dateStr) {
       const [y, m, d] = (dateStr || `${monthPicker.value}-01`).split('-').map(Number);
-      const nextMonthFirst = new Date(y, m, 1); // m is 1-based, so Date(y, m, 1) is first day of next month
+      const nextMonthFirst = new Date(y, m, 1);
       const maxDay = new Date(nextMonthFirst.getFullYear(), nextMonthFirst.getMonth() + 1, 0).getDate();
       const clampedDay = Math.min(d || 1, maxDay);
       return `${nextMonthFirst.getFullYear()}-${String(nextMonthFirst.getMonth() + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
@@ -1418,7 +1452,7 @@
       const todayIso = getTodayIsoStr();
 
       if (sourceItem.type === 'expense' && nextDate > todayIso) {
-        const txItem = {
+        const futureTxItem = {
           type: 'expense',
           paymentMethod: sourceItem.paymentMethod || 'card',
           amount: Number(sourceItem.amount || 0),
@@ -1430,84 +1464,87 @@
           updatedAt: new Date().toISOString()
         };
         if (isOfflineMode) {
-          transactions.push({ id: 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...txItem });
+          transactions.push({ id: 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...futureTxItem });
         } else {
-          await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txItem);
+          await db.collection('households').doc(currentHouseholdId).collection('transactions').add(futureTxItem);
         }
         return 'upcoming';
-      } else {
-        const nextTx = {
-          type: sourceItem.type,
-          paymentMethod: sourceItem.paymentMethod || 'card',
-          amount: Number(sourceItem.amount || 0),
-          category: sourceItem.category,
-          date: nextDate,
-          desc: sourceItem.desc,
-          addedBy: authorName,
-          updatedAt: new Date().toISOString()
-        };
-        if (isOfflineMode) {
-          transactions.push({ id: 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...nextTx });
-        } else {
-          await db.collection('households').doc(currentHouseholdId).collection('transactions').add(nextTx);
-        }
-        return 'transaction';
       }
+
+      const nextTxItem = {
+        type: sourceItem.type,
+        paymentMethod: sourceItem.paymentMethod || 'card',
+        amount: Number(sourceItem.amount || 0),
+        category: sourceItem.category,
+        date: nextDate,
+        desc: sourceItem.desc,
+        addedBy: authorName,
+        updatedAt: new Date().toISOString()
+      };
+      if (isOfflineMode) {
+        transactions.push({ id: 'id_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), ...nextTxItem });
+      } else {
+        await db.collection('households').doc(currentHouseholdId).collection('transactions').add(nextTxItem);
+      }
+      return 'transaction';
     }
 
-    async function carryTxToNextMonth(id) {
-      const tx = transactions.find(t => t.id === id);
-      if (!tx) return;
-      const nextDate = shiftDateOneMonth(tx.date);
+    async function carryTxToNextMonth(txId) {
+      const targetTx = transactions.find(t => t.id === txId);
+      if (!targetTx) return;
+      const nextDate = shiftDateOneMonth(targetTx.date);
       const targetMonthLabel = new Date(nextDate).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
-      if (!confirm(`"${tx.desc}" (${formatCurrency(tx.amount)}) kaydı ${targetMonthLabel} (${nextDate}) için de aktarılsın mı?`)) return;
+      if (!confirm(`"${targetTx.desc}" (${formatCurrency(targetTx.amount)}) kaydı ${targetMonthLabel} (${nextDate}) için de aktarılsın mı?`)) return;
 
       const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const dest = await pushItemToNextMonth(tx, authorName);
+      const dest = await pushItemToNextMonth(targetTx, authorName);
       if (isOfflineMode) {
         localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
         renderAll();
       }
       alert(dest === 'upcoming'
-        ? `"${tx.desc}" sonraki ay için Ödemesi Gelecekler listesine eklendi.`
-        : `"${tx.desc}" ${targetMonthLabel} ayına aktarıldı.`);
+        ? `"${targetTx.desc}" sonraki ay için Ödemesi Gelecekler listesine eklendi.`
+        : `"${targetTx.desc}" ${targetMonthLabel} ayına aktarıldı.`);
     }
 
     function openCarryMonthModal() {
-      const selectedMonth = monthPicker.value;
-      const monthTx = transactions.filter(t => (t.date || '').startsWith(selectedMonth));
-      if (monthTx.length === 0) {
+      const selMonth = monthPicker.value;
+      const mTx = transactions.filter(t => (t.date || '').startsWith(selMonth));
+      if (mTx.length === 0) {
         alert('Bu ayda aktarılacak gelir veya gider kaydı bulunmuyor.');
         return;
       }
-      const nextMonthIso = shiftDateOneMonth(`${selectedMonth}-01`);
+      const nextMonthIso = shiftDateOneMonth(`${selMonth}-01`);
       const nextLabel = new Date(nextMonthIso).toLocaleDateString('tr-TR', { month: 'long', year: 'numeric' });
-      document.getElementById('carryModalSubtitle').textContent = `Seçilen kayıtlar ${nextLabel} dönemine kopyalanacak`;
+      const sub = document.getElementById('carryModalSubtitle');
+      if (sub) sub.textContent = `Seçilen kayıtlar ${nextLabel} dönemine kopyalanacak`;
 
       const listEl = document.getElementById('carryItemsList');
-      listEl.innerHTML = monthTx.map(t => {
-        const isInc = t.type === 'income';
-        return `
-          <label class="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
-            <div class="flex items-center gap-2.5 min-w-0">
-              <input type="checkbox" name="carryTxCheck" value="${t.id}" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
-              <div class="min-w-0">
-                <div class="text-xs font-semibold text-slate-900 truncate">${t.desc}</div>
-                <div class="text-[11px] text-slate-500">${t.category} • ${t.date}</div>
+      if (listEl) {
+        listEl.innerHTML = mTx.map(t => {
+          const isInc = t.type === 'income';
+          return `
+            <label class="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <input type="checkbox" name="carryTxCheck" value="${t.id}" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-slate-900 truncate">${t.desc}</div>
+                  <div class="text-[11px] text-slate-500">${t.category} • ${t.date}</div>
+                </div>
               </div>
-            </div>
-            <span class="text-xs font-bold whitespace-nowrap ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
-              ${isInc ? '+' : '-'}${formatCurrency(t.amount)}
-            </span>
-          </label>
-        `;
-      }).join('');
+              <span class="text-xs font-bold whitespace-nowrap ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
+                ${isInc ? '+' : '-'}${formatCurrency(t.amount)}
+              </span>
+            </label>
+          `;
+        }).join('');
+      }
 
-      document.getElementById('carryMonthModal').classList.remove('hidden');
+      document.getElementById('carryMonthModal')?.classList.remove('hidden');
     }
 
     function closeCarryMonthModal() {
-      document.getElementById('carryMonthModal').classList.add('hidden');
+      document.getElementById('carryMonthModal')?.classList.add('hidden');
     }
 
     function toggleAllCarryChecks(state) {
@@ -1525,10 +1562,10 @@
 
       let upCount = 0;
       let txCount = 0;
-      for (const id of checkedIds) {
-        const tx = transactions.find(t => t.id === id);
-        if (!tx) continue;
-        const dest = await pushItemToNextMonth(tx, authorName);
+      for (const itemId of checkedIds) {
+        const txItem = transactions.find(t => t.id === itemId);
+        if (!txItem) continue;
+        const dest = await pushItemToNextMonth(txItem, authorName);
         if (dest === 'upcoming') upCount++;
         else txCount++;
       }
@@ -1547,7 +1584,7 @@
     async function saveTransaction(e) {
       e.preventDefault();
       try {
-        const id = document.getElementById('txId').value;
+        const txIdVal = document.getElementById('txId').value;
         const amountVal = parseFloat(document.getElementById('txAmount').value);
         if (isNaN(amountVal) || amountVal <= 0) {
           alert('Lütfen geçerli bir tutar girin.');
@@ -1556,8 +1593,8 @@
         const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
         const payEl = document.getElementById('txPaymentMethod');
         const dateVal = document.getElementById('txDate').value || `${monthPicker.value}-01`;
-        const repeatAlsoNext = !id && Boolean(document.getElementById('txRepeatNextMonth')?.checked);
-        const item = {
+        const repeatAlsoNext = !txIdVal && Boolean(document.getElementById('txRepeatNextMonth')?.checked);
+        const txPayload = {
           type: document.getElementById('txType').value || 'expense',
           paymentMethod: payEl ? (payEl.value || 'card') : 'card',
           amount: amountVal,
@@ -1569,22 +1606,21 @@
         };
 
         const todayIso = getTodayIsoStr();
-        const isFutureDate = dateVal > todayIso;
-        const isFutureExpense = !id && item.type === 'expense' && isFutureDate;
+        const isFutureExpense = !txIdVal && txPayload.type === 'expense' && dateVal > todayIso;
 
         if (isFutureExpense) {
-          const txFutureItem = { ...item, isPending: true };
+          const txFutureItem = { ...txPayload, isPending: true };
           monthPicker.value = dateVal.slice(0, 7);
           closeTxModal();
 
           if (isOfflineMode) {
             transactions.push({ id: 'id_' + Date.now(), ...txFutureItem });
-            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
+            if (repeatAlsoNext) await pushItemToNextMonth(txPayload, authorName);
             localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
             renderAll();
           } else {
             await db.collection('households').doc(currentHouseholdId).collection('transactions').add(txFutureItem);
-            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
+            if (repeatAlsoNext) await pushItemToNextMonth(txPayload, authorName);
           }
           return;
         }
@@ -1593,24 +1629,24 @@
         closeTxModal();
 
         if (isOfflineMode) {
-          if (id) {
-            const idx = transactions.findIndex(t => t.id === id);
-            if (idx > -1) transactions[idx] = { id, ...item };
+          if (txIdVal) {
+            const i = transactions.findIndex(t => t.id === txIdVal);
+            if (i > -1) transactions[i] = { id: txIdVal, ...txPayload };
           } else {
-            transactions.push({ id: 'id_' + Date.now(), ...item });
-            if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
+            transactions.push({ id: 'id_' + Date.now(), ...txPayload });
+            if (repeatAlsoNext) await pushItemToNextMonth(txPayload, authorName);
           }
           localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
           renderAll();
-            return;
+          return;
         }
 
         const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
-        if (id) {
-          await colRef.doc(id).update(item);
+        if (txIdVal) {
+          await colRef.doc(txIdVal).update(txPayload);
         } else {
-          await colRef.add(item);
-          if (repeatAlsoNext) await pushItemToNextMonth(item, authorName);
+          await colRef.add(txPayload);
+          if (repeatAlsoNext) await pushItemToNextMonth(txPayload, authorName);
         }
       } catch (err) {
         console.error(err);
@@ -1618,25 +1654,15 @@
       }
     }
 
-    async function deleteTransaction(id) {
+    async function deleteTransaction(txId) {
       if (!confirm('Bu kaydı silmek istediğinize emin misiniz?')) return;
-      const targetTx = transactions.find(t => t.id === id);
       if (isOfflineMode) {
-        transactions = transactions.filter(t => t.id !== id);
-        if (targetTx && targetTx.linkKey) {
-          upcomingPayments = upcomingPayments.filter(u => u.linkKey !== targetTx.linkKey);
-          }
+        transactions = transactions.filter(t => t.id !== txId);
         localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
         renderAll();
         return;
       }
-      await db.collection('households').doc(currentHouseholdId).collection('transactions').doc(id).delete();
-      if (targetTx && targetTx.linkKey) {
-        const linkedUp = upcomingPayments.find(u => u.linkKey === targetTx.linkKey);
-        if (linkedUp) {
-          await db.collection('households').doc(currentHouseholdId).collection('upcoming').doc(linkedUp.id).delete();
-        }
-      }
+      await db.collection('households').doc(currentHouseholdId).collection('transactions').doc(txId).delete();
     }
 
     async function saveBudgets(e) {
@@ -1662,23 +1688,21 @@
       renderAll();
     }
 
-    function formatCurrency(val) {
-      return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' }).format(val || 0);
-    }
-
     function setPaymentMethod(method) {
-      const val = method || 'card';
-      document.getElementById('txPaymentMethod').value = val;
+      const methodVal = method || 'card';
+      document.getElementById('txPaymentMethod').value = methodVal;
       const map = {
         card: { id: 'payCardBtn', active: 'border-indigo-300 bg-indigo-50 text-indigo-700' },
         cash: { id: 'payCashBtn', active: 'border-emerald-300 bg-emerald-50 text-emerald-700' },
         debit: { id: 'payDebitBtn', active: 'border-sky-300 bg-sky-50 text-sky-700' }
       };
       Object.entries(map).forEach(([k, cfg]) => {
-        const btn = document.getElementById(cfg.id);
-        btn.className = k === val
-          ? `py-2 px-2 text-xs font-semibold rounded-xl border ${cfg.active} transition cursor-pointer`
-          : 'py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-600 transition cursor-pointer';
+        const payBtn = document.getElementById(cfg.id);
+        if (payBtn) {
+          payBtn.className = k === methodVal
+            ? `py-2 px-2 text-xs font-semibold rounded-xl border ${cfg.active} transition cursor-pointer`
+            : 'py-2 px-2 text-xs font-semibold rounded-xl border border-slate-200 bg-white text-slate-600 transition cursor-pointer';
+        }
       });
     }
 
@@ -1694,7 +1718,7 @@
     }
 
     function openTxModal(editTx = null) {
-      document.getElementById('txModal').classList.remove('hidden');
+      document.getElementById('txModal')?.classList.remove('hidden');
       const repeatWrap = document.getElementById('txRepeatNextWrap');
       const repeatCb = document.getElementById('txRepeatNextMonth');
       const carryBtn = document.getElementById('txModalCarryNextBtn');
@@ -1712,7 +1736,7 @@
         if (carryBtn) carryBtn.classList.remove('hidden');
       } else {
         document.getElementById('txModalTitle').textContent = 'Yeni Kayıt Ekle';
-        document.getElementById('txForm').reset();
+        document.getElementById('txForm')?.reset();
         document.getElementById('txId').value = '';
         setTxType('expense');
         setPaymentMethod('card');
@@ -1725,14 +1749,15 @@
     }
 
     async function carryEditingTxToNextMonth() {
-      const id = document.getElementById('txId').value;
-      if (!id) return;
+      const txIdVal = document.getElementById('txId').value;
+      if (!txIdVal) return;
       closeTxModal();
-      await carryTxToNextMonth(id);
+      await carryTxToNextMonth(txIdVal);
     }
-    function closeTxModal() { document.getElementById('txModal').classList.add('hidden'); }
-    function openFamilyModal() { document.getElementById('familyModal').classList.remove('hidden'); }
-    function closeFamilyModal() { document.getElementById('familyModal').classList.add('hidden'); }
+
+    function closeTxModal() { document.getElementById('txModal')?.classList.add('hidden'); }
+    function openFamilyModal() { document.getElementById('familyModal')?.classList.remove('hidden'); }
+    function closeFamilyModal() { document.getElementById('familyModal')?.classList.add('hidden'); }
 
     function setTxType(type) {
       document.getElementById('txType').value = type;
@@ -1740,35 +1765,38 @@
       const incBtn = document.getElementById('typeIncomeBtn');
       const catSelect = document.getElementById('txCategory');
       if (type === 'expense') {
-        expBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-rose-600 shadow-sm transition';
-        incBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
-        catSelect.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
+        if (expBtn) expBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-rose-600 shadow-sm transition';
+        if (incBtn) incBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        if (catSelect) catSelect.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c.name}">${c.name}</option>`).join('');
       } else {
-        incBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-emerald-600 shadow-sm transition';
-        expBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
-        catSelect.innerHTML = INCOME_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+        if (incBtn) incBtn.className = 'py-2 text-sm font-semibold rounded-lg bg-white text-emerald-600 shadow-sm transition';
+        if (expBtn) expBtn.className = 'py-2 text-sm font-semibold rounded-lg text-slate-600 transition';
+        if (catSelect) catSelect.innerHTML = INCOME_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
       }
     }
 
     function openBudgetModal() {
       const form = document.getElementById('budgetForm');
-      form.innerHTML = EXPENSE_CATEGORIES.map(cat => `
-        <div class="flex items-center justify-between gap-3">
-          <label class="text-sm font-medium text-slate-700 flex items-center gap-2">
-            <span class="w-2.5 h-2.5 rounded-full" style="background:${cat.color}"></span>
-            ${cat.name}
-          </label>
-          <input type="number" name="${cat.name}" min="0" step="100" value="${budgets[cat.name] || 0}"
-            class="w-32 px-3 py-1.5 border border-slate-300 rounded-lg text-sm text-right font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
-        </div>
-      `).join('');
-      document.getElementById('budgetModal').classList.remove('hidden');
+      if (form) {
+        form.innerHTML = EXPENSE_CATEGORIES.map(cat => `
+          <div class="flex items-center justify-between gap-3">
+            <label class="text-sm font-medium text-slate-700 flex items-center gap-2">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${cat.color}"></span>
+              ${cat.name}
+            </label>
+            <input type="number" name="${cat.name}" min="0" step="100" value="${budgets[cat.name] || 0}"
+              class="w-32 px-3 py-1.5 border border-slate-300 rounded-lg text-sm text-right font-semibold focus:ring-2 focus:ring-indigo-500 focus:outline-none" />
+          </div>
+        `).join('');
+      }
+      document.getElementById('budgetModal')?.classList.remove('hidden');
     }
-    function closeBudgetModal() { document.getElementById('budgetModal').classList.add('hidden'); }
-    function toggleExportMenu() { document.getElementById('exportMenu').classList.toggle('hidden'); }
+
+    function closeBudgetModal() { document.getElementById('budgetModal')?.classList.add('hidden'); }
+    function toggleExportMenu() { document.getElementById('exportMenu')?.classList.toggle('hidden'); }
 
     function exportCSV() {
-      document.getElementById('exportMenu').classList.add('hidden');
+      document.getElementById('exportMenu')?.classList.add('hidden');
       const headers = ['Tarih', 'Tür', 'Kategori', 'Açıklama', 'Ekleyen', 'Tutar (TRY)'];
       const rows = transactions.map(t => [
         t.date,
@@ -1783,7 +1811,7 @@
     }
 
     function exportJSON() {
-      document.getElementById('exportMenu').classList.add('hidden');
+      document.getElementById('exportMenu')?.classList.add('hidden');
       downloadFile(JSON.stringify({ transactions, budgets, goals }, null, 2), `EvButce_Yedek_${monthPicker.value}.json`, 'application/json');
     }
 
@@ -1793,28 +1821,28 @@
       const reader = new FileReader();
       reader.onload = async (e) => {
         try {
-          const data = JSON.parse(e.target.result);
+          const imported = JSON.parse(e.target.result);
           if (isOfflineMode) {
-            if (Array.isArray(data.transactions)) transactions = data.transactions;
-            if (Array.isArray(data.goals)) goals = data.goals;
-            if (data.budgets) budgets = data.budgets;
+            if (Array.isArray(imported.transactions)) transactions = imported.transactions;
+            if (Array.isArray(imported.goals)) goals = imported.goals;
+            if (imported.budgets) budgets = imported.budgets;
             localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
             localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
             localStorage.setItem('evbutce_offline_budgets', JSON.stringify(budgets));
             renderAll();
             renderGoals();
           } else {
-            if (Array.isArray(data.transactions)) {
+            if (Array.isArray(imported.transactions)) {
               const colRef = db.collection('households').doc(currentHouseholdId).collection('transactions');
-              for (const tx of data.transactions) {
-                const { id, ...rest } = tx;
+              for (const txRow of imported.transactions) {
+                const { id: _ignoredId, ...rest } = txRow;
                 await colRef.add(rest);
               }
             }
-            if (Array.isArray(data.goals)) {
+            if (Array.isArray(imported.goals)) {
               const goalRef = db.collection('households').doc(currentHouseholdId).collection('goals');
-              for (const g of data.goals) {
-                const { id, ...rest } = g;
+              for (const goalRow of imported.goals) {
+                const { id: _ignoredId, ...rest } = goalRow;
                 await goalRef.add(rest);
               }
             }
@@ -1829,20 +1857,13 @@
 
     function downloadFile(content, filename, mime) {
       const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
+      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url;
+      a.href = blobUrl;
       a.download = filename;
       a.click();
-      URL.revokeObjectURL(url);
+      URL.revokeObjectURL(blobUrl);
     }
-
-    function isFutureUnapprovedTx(t) {
-      const todayIso = getTodayIsoStr();
-      return Boolean(t.isPending) || ((t.date || '') > todayIso && t.isPending !== false);
-    }
-
-    let currentMonthNetSurplus = 0;
 
     function updateSurplusBanner(netBalance) {
       currentMonthNetSurplus = Number(netBalance || 0);
@@ -1868,12 +1889,12 @@
     }
 
     async function ensureDefaultGoalForMode(mode) {
-      const isGold = mode === 'gold';
-      let matching = goals.filter(g => isGold ? g.assetType === 'gold' : (g.assetType || 'cash') === 'cash');
+      const isGoldMode = mode === 'gold';
+      const matching = goals.filter(g => isGoldMode ? g.assetType === 'gold' : (g.assetType || 'cash') === 'cash');
       if (matching.length > 0) return matching;
 
       const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const newGoal = isGold
+      const newGoal = isGoldMode
         ? {
             assetType: 'gold',
             title: 'Altın Birikimi',
@@ -1899,13 +1920,13 @@
         localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
         renderGoals();
         return [created];
-      } else {
-        const ref = await db.collection('households').doc(currentHouseholdId).collection('goals').add(newGoal);
-        const created = { id: ref.id, ...newGoal };
-        if (!goals.some(x => x.id === ref.id)) goals.push(created);
-        renderGoals();
-        return [created];
       }
+
+      const ref = await db.collection('households').doc(currentHouseholdId).collection('goals').add(newGoal);
+      const created = { id: ref.id, ...newGoal };
+      if (!goals.some(x => x.id === ref.id)) goals.push(created);
+      renderGoals();
+      return [created];
     }
 
     async function openSurplusTransferModal(mode) {
@@ -1915,45 +1936,49 @@
       }
 
       const matchingGoals = await ensureDefaultGoalForMode(mode);
-      const isGold = mode === 'gold';
+      const isGoldMode = mode === 'gold';
 
       document.getElementById('surplusTargetMode').value = mode;
-      document.getElementById('surplusModalTitle').textContent = isGold
+      document.getElementById('surplusModalTitle').textContent = isGoldMode
         ? 'Artı Bakiyeyi Gram Altına Çevir & Aktar'
         : 'Artı Bakiyeyi Nakit Hedefe Aktar';
       document.getElementById('surplusModalAvailable').textContent = formatCurrency(currentMonthNetSurplus);
 
       const tlInput = document.getElementById('surplusTransferTlInput');
-      tlInput.max = String(currentMonthNetSurplus.toFixed(2));
-      tlInput.value = String(currentMonthNetSurplus.toFixed(2));
+      if (tlInput) {
+        tlInput.max = String(currentMonthNetSurplus.toFixed(2));
+        tlInput.value = String(currentMonthNetSurplus.toFixed(2));
+      }
 
       const jewelerWrap = document.getElementById('surplusJewelerRateWrap');
       const gramPriceInput = document.getElementById('surplusGramPriceInput');
       const directGramInput = document.getElementById('surplusDirectGramInput');
 
-      if (isGold) {
-        jewelerWrap.classList.remove('hidden');
-        gramPriceInput.value = liveRates.tryPerGramGold ? String(liveRates.tryPerGramGold.toFixed(2)) : '';
-        directGramInput.value = '';
+      if (isGoldMode) {
+        jewelerWrap?.classList.remove('hidden');
+        if (gramPriceInput) gramPriceInput.value = liveRates.tryPerGramGold ? String(liveRates.tryPerGramGold.toFixed(2)) : '';
+        if (directGramInput) directGramInput.value = '';
       } else {
-        jewelerWrap.classList.add('hidden');
-        gramPriceInput.value = '';
-        directGramInput.value = '';
+        jewelerWrap?.classList.add('hidden');
+        if (gramPriceInput) gramPriceInput.value = '';
+        if (directGramInput) directGramInput.value = '';
       }
 
       const sel = document.getElementById('surplusGoalSelect');
-      sel.innerHTML = matchingGoals.map(g => {
-        const curFmt = g.assetType === 'gold' ? formatGold(g.current) : formatCurrency(g.current);
-        const tgtFmt = g.assetType === 'gold' ? formatGold(g.target) : formatCurrency(g.target);
-        return `<option value="${g.id}">${g.title} (${curFmt} / ${tgtFmt})</option>`;
-      }).join('');
+      if (sel) {
+        sel.innerHTML = matchingGoals.map(g => {
+          const curFmt = g.assetType === 'gold' ? formatGold(g.current) : formatCurrency(g.current);
+          const tgtFmt = g.assetType === 'gold' ? formatGold(g.target) : formatCurrency(g.target);
+          return `<option value="${g.id}">${g.title} (${curFmt} / ${tgtFmt})</option>`;
+        }).join('');
+      }
 
       updateSurplusConversionPreview();
-      document.getElementById('surplusTransferModal').classList.remove('hidden');
+      document.getElementById('surplusTransferModal')?.classList.remove('hidden');
     }
 
     function closeSurplusTransferModal() {
-      document.getElementById('surplusTransferModal').classList.add('hidden');
+      document.getElementById('surplusTransferModal')?.classList.add('hidden');
     }
 
     function applyLiveGramPriceToInput() {
@@ -1977,8 +2002,8 @@
     }
 
     function setSurplusPreset(ratio) {
-      const val = Number((currentMonthNetSurplus * ratio).toFixed(2));
-      document.getElementById('surplusTransferTlInput').value = String(Math.max(0.01, val));
+      const presetVal = Number((currentMonthNetSurplus * ratio).toFixed(2));
+      document.getElementById('surplusTransferTlInput').value = String(Math.max(0.01, presetVal));
       document.getElementById('surplusDirectGramInput').value = '';
       updateSurplusConversionPreview();
     }
@@ -1991,63 +2016,63 @@
     }
 
     function updateSurplusConversionPreview() {
-      const mode = document.getElementById('surplusTargetMode').value;
-      const tlVal = parseFloat(document.getElementById('surplusTransferTlInput').value) || 0;
+      const modeVal = document.getElementById('surplusTargetMode').value;
+      const tlAmount = parseFloat(document.getElementById('surplusTransferTlInput').value) || 0;
       const box = document.getElementById('surplusConversionBox');
       if (!box) return;
 
-      if (mode === 'gold') {
-        const unitPrice = getEffectiveGoldUnitPrice();
-        const directGr = parseFloat(document.getElementById('surplusDirectGramInput')?.value || '');
-        if (!isNaN(directGr) && directGr > 0) {
+      if (modeVal === 'gold') {
+        const unitPriceVal = getEffectiveGoldUnitPrice();
+        const directGrVal = parseFloat(document.getElementById('surplusDirectGramInput')?.value || '');
+        if (!isNaN(directGrVal) && directGrVal > 0) {
           box.innerHTML = `
-            <div class="font-bold text-slate-900">Hedefe İşlenecek Net Miktar: ${formatGold(directGr)}</div>
-            <div class="text-[11px] text-slate-500">Bütçeden düşülecek tutar: ${formatCurrency(tlVal)}</div>
+            <div class="font-bold text-slate-900">Hedefe İşlenecek Net Miktar: ${formatGold(directGrVal)}</div>
+            <div class="text-[11px] text-slate-500">Bütçeden düşülecek tutar: ${formatCurrency(tlAmount)}</div>
           `;
-        } else if (unitPrice > 0) {
-          const grams = tlVal / unitPrice;
+        } else if (unitPriceVal > 0) {
+          const grams = tlAmount / unitPriceVal;
           const liveNote = liveRates.tryPerGramGold
             ? `Canlı referans kur: 1 gr ≈ ${formatCurrency(liveRates.tryPerGramGold)}`
-            : `Girilen gram fiyatı: 1 gr = ${formatCurrency(unitPrice)}`;
+            : `Girilen gram fiyatı: 1 gr = ${formatCurrency(unitPriceVal)}`;
           box.innerHTML = `
             <div class="font-bold text-slate-900">Hesaplanan Altın: ≈ ${formatGold(grams)}</div>
-            <div class="text-[11px] text-slate-500">Kullanılan birim fiyat: ${formatCurrency(unitPrice)}/gr · ${liveNote}</div>
+            <div class="text-[11px] text-slate-500">Kullanılan birim fiyat: ${formatCurrency(unitPriceVal)}/gr · ${liveNote}</div>
           `;
         } else {
           box.innerHTML = `<div class="text-amber-800">Lütfen kuyumcudan aldığınız gram altın fiyatını (₺) girin veya kurları yenileyin.</div>`;
         }
       } else {
-        const usdPart = liveRates.usdPerTry ? ` • Canlı döviz karşılığı: <strong>≈ ${formatUsd(tlVal * liveRates.usdPerTry)}</strong>` : '';
-        box.innerHTML = `<div class="text-slate-800">Nakit hedefinize <strong>${formatCurrency(tlVal)}</strong> eklenecek${usdPart}.</div>`;
+        const usdPart = liveRates.usdPerTry ? ` • Canlı döviz karşılığı: <strong>≈ ${formatUsd(tlAmount * liveRates.usdPerTry)}</strong>` : '';
+        box.innerHTML = `<div class="text-slate-800">Nakit hedefinize <strong>${formatCurrency(tlAmount)}</strong> eklenecek${usdPart}.</div>`;
       }
     }
 
     async function submitSurplusTransfer(e) {
       e.preventDefault();
-      const mode = document.getElementById('surplusTargetMode').value;
-      const tlVal = parseFloat(document.getElementById('surplusTransferTlInput').value) || 0;
-      const goalId = document.getElementById('surplusGoalSelect').value;
+      const modeVal = document.getElementById('surplusTargetMode').value;
+      const tlAmount = parseFloat(document.getElementById('surplusTransferTlInput').value) || 0;
+      const targetGoalId = document.getElementById('surplusGoalSelect').value;
       const recordAsExpense = Boolean(document.getElementById('surplusRecordExpenseCb')?.checked);
-      const g = goals.find(x => x.id === goalId);
+      const targetGoal = goals.find(x => x.id === targetGoalId);
 
-      if (!g || tlVal <= 0) return;
-      if (tlVal > currentMonthNetSurplus + 0.01) {
+      if (!targetGoal || tlAmount <= 0) return;
+      if (tlAmount > currentMonthNetSurplus + 0.01) {
         alert('Aktarılacak tutar mevcut artı bakiyeden fazla olamaz.');
         return;
       }
 
-      let addedAmount = tlVal;
-      if (mode === 'gold') {
-        const directGr = parseFloat(document.getElementById('surplusDirectGramInput')?.value || '');
-        if (!isNaN(directGr) && directGr > 0) {
-          addedAmount = Number(directGr.toFixed(2));
+      let addedAmount = tlAmount;
+      if (modeVal === 'gold') {
+        const directGrVal = parseFloat(document.getElementById('surplusDirectGramInput')?.value || '');
+        if (!isNaN(directGrVal) && directGrVal > 0) {
+          addedAmount = Number(directGrVal.toFixed(2));
         } else {
-          const unitPrice = getEffectiveGoldUnitPrice();
-          if (!unitPrice || unitPrice <= 0) {
+          const unitPriceVal = getEffectiveGoldUnitPrice();
+          if (!unitPriceVal || unitPriceVal <= 0) {
             alert('Lütfen gram altın birim fiyatını girin veya kurları yenileyin.');
             return;
           }
-          addedAmount = Number((tlVal / unitPrice).toFixed(2));
+          addedAmount = Number((tlAmount / unitPriceVal).toFixed(2));
         }
         if (addedAmount <= 0) {
           alert('Tutar çok düşük; en az 0,01 gram altın karşılığı girin.');
@@ -2056,29 +2081,29 @@
       }
 
       const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const nextGoalVal = Number((Number(g.current || 0) + addedAmount).toFixed(2));
-      const prevGoalCost = g.totalCost != null
-        ? Number(g.totalCost)
-        : Number((Number(g.current || 0) * (g.assetType === 'gold' ? (liveRates.tryPerGramGold || 0) : 1)).toFixed(2));
-      const nextGoalCost = Number((prevGoalCost + tlVal).toFixed(2));
+      const nextGoalVal = Number((Number(targetGoal.current || 0) + addedAmount).toFixed(2));
+      const prevGoalCost = targetGoal.totalCost != null
+        ? Number(targetGoal.totalCost)
+        : Number((Number(targetGoal.current || 0) * (targetGoal.assetType === 'gold' ? (liveRates.tryPerGramGold || 0) : 1)).toFixed(2));
+      const nextGoalCost = Number((prevGoalCost + tlAmount).toFixed(2));
       const todayIso = getTodayIsoStr();
       const txDate = todayIso.startsWith(monthPicker.value) ? todayIso : `${monthPicker.value}-28`;
 
       closeSurplusTransferModal();
 
       if (isOfflineMode) {
-        g.current = nextGoalVal;
-        g.totalCost = nextGoalCost;
-        g.updatedBy = authorName;
+        targetGoal.current = nextGoalVal;
+        targetGoal.totalCost = nextGoalCost;
+        targetGoal.updatedBy = authorName;
         if (recordAsExpense) {
           transactions.push({
             id: 'id_' + Date.now(),
             type: 'expense',
             paymentMethod: 'debit',
-            amount: tlVal,
+            amount: tlAmount,
             category: 'Diğer Giderler',
             date: txDate,
-            desc: mode === 'gold' ? `Artı Bakiye Altın Aktarımı (${formatGold(addedAmount)})` : `Artı Bakiye Nakit Hedef Aktarımı`,
+            desc: modeVal === 'gold' ? `Artı Bakiye Altın Aktarımı (${formatGold(addedAmount)})` : `Artı Bakiye Nakit Hedef Aktarımı`,
             addedBy: authorName,
             updatedAt: new Date().toISOString()
           });
@@ -2088,8 +2113,9 @@
         renderGoals();
         renderAll();
       } else {
-        await db.collection('households').doc(currentHouseholdId).collection('goals').doc(goalId).update({
+        await db.collection('households').doc(currentHouseholdId).collection('goals').doc(targetGoalId).update({
           current: nextGoalVal,
+          totalCost: nextGoalCost,
           updatedBy: authorName,
           updatedAt: new Date().toISOString()
         });
@@ -2097,22 +2123,20 @@
           await db.collection('households').doc(currentHouseholdId).collection('transactions').add({
             type: 'expense',
             paymentMethod: 'debit',
-            amount: tlVal,
+            amount: tlAmount,
             category: 'Diğer Giderler',
             date: txDate,
-            desc: mode === 'gold' ? `Artı Bakiye Altın Aktarımı (${formatGold(addedAmount)})` : `Artı Bakiye Nakit Hedef Aktarımı`,
+            desc: modeVal === 'gold' ? `Artı Bakiye Altın Aktarımı (${formatGold(addedAmount)})` : `Artı Bakiye Nakit Hedef Aktarımı`,
             addedBy: authorName,
             updatedAt: new Date().toISOString()
           });
         }
       }
 
-      alert(mode === 'gold'
-        ? `${formatCurrency(tlVal)} için ${formatGold(addedAmount)} "${g.title}" hedefine eklendi!`
-        : `${formatCurrency(tlVal)} "${g.title}" nakit hedefine eklendi!`);
+      alert(modeVal === 'gold'
+        ? `${formatCurrency(tlAmount)} için ${formatGold(addedAmount)} "${targetGoal.title}" hedefine eklendi!`
+        : `${formatCurrency(tlAmount)} "${targetGoal.title}" nakit hedefine eklendi!`);
     }
-
-    let computedRoundupTotal = 0;
 
     function openRoundupVaultModal() {
       if (goals.length === 0) {
@@ -2120,26 +2144,28 @@
         return;
       }
       const sel = document.getElementById('roundupGoalSelect');
-      sel.innerHTML = goals.map(g => {
-        const tag = g.assetType === 'gold' ? 'Altın' : 'Nakit';
-        return `<option value="${g.id}">${tag} · ${g.title}</option>`;
-      }).join('');
+      if (sel) {
+        sel.innerHTML = goals.map(g => {
+          const tag = g.assetType === 'gold' ? 'Altın' : 'Nakit';
+          return `<option value="${g.id}">${tag} · ${g.title}</option>`;
+        }).join('');
+      }
       recalcRoundupVault();
-      document.getElementById('roundupVaultModal').classList.remove('hidden');
+      document.getElementById('roundupVaultModal')?.classList.remove('hidden');
     }
 
     function closeRoundupVaultModal() {
-      document.getElementById('roundupVaultModal').classList.add('hidden');
+      document.getElementById('roundupVaultModal')?.classList.add('hidden');
     }
 
     function recalcRoundupVault() {
       const step = parseFloat(document.getElementById('roundupStepSelect').value) || 100;
-      const goalId = document.getElementById('roundupGoalSelect').value;
-      const g = goals.find(x => x.id === goalId);
-      const selectedMonth = monthPicker.value;
+      const targetGoalId = document.getElementById('roundupGoalSelect').value;
+      const targetGoal = goals.find(x => x.id === targetGoalId);
+      const selMonth = monthPicker.value;
 
       const monthExpenses = transactions.filter(t =>
-        (t.date || '').startsWith(selectedMonth) &&
+        (t.date || '').startsWith(selMonth) &&
         t.type === 'expense' &&
         !isFutureUnapprovedTx(t)
       );
@@ -2163,7 +2189,7 @@
       if (!card) return;
 
       let targetEquiv = formatCurrency(computedRoundupTotal);
-      if (g && g.assetType === 'gold' && liveRates.tryPerGramGold) {
+      if (targetGoal && targetGoal.assetType === 'gold' && liveRates.tryPerGramGold) {
         targetEquiv = formatGold(computedRoundupTotal / liveRates.tryPerGramGold);
       }
 
@@ -2188,12 +2214,12 @@
         alert('Bu ay için yuvarlanacak küsurat farkı bulunmuyor.');
         return;
       }
-      const goalId = document.getElementById('roundupGoalSelect').value;
-      const g = goals.find(x => x.id === goalId);
-      if (!g) return;
+      const targetGoalId = document.getElementById('roundupGoalSelect').value;
+      const targetGoal = goals.find(x => x.id === targetGoalId);
+      if (!targetGoal) return;
 
       let addVal = computedRoundupTotal;
-      if (g.assetType === 'gold') {
+      if (targetGoal.assetType === 'gold') {
         if (!liveRates.tryPerGramGold || liveRates.tryPerGramGold <= 0) {
           alert('Gram altın kuru yüklenmediği için altın hedefine eklenemedi.');
           return;
@@ -2202,48 +2228,55 @@
       }
 
       const authorName = (currentUser?.displayName || 'Kullanıcı').split(' ')[0];
-      const nextVal = Number((Number(g.current || 0) + addVal).toFixed(2));
+      const nextVal = Number((Number(targetGoal.current || 0) + addVal).toFixed(2));
       closeRoundupVaultModal();
 
       if (isOfflineMode) {
-        g.current = nextVal;
-        g.updatedBy = authorName;
+        targetGoal.current = nextVal;
+        targetGoal.updatedBy = authorName;
         localStorage.setItem('evbutce_offline_goals', JSON.stringify(goals));
         renderGoals();
       } else {
-        await db.collection('households').doc(currentHouseholdId).collection('goals').doc(goalId).update({
+        await db.collection('households').doc(currentHouseholdId).collection('goals').doc(targetGoalId).update({
           current: nextVal,
           updatedBy: authorName,
           updatedAt: new Date().toISOString()
         });
       }
 
-      alert(`Küsurat kumbarasından ${g.assetType === 'gold' ? formatGold(addVal) : formatCurrency(addVal)} "${g.title}" hedefine eklendi!`);
+      alert(`Küsurat kumbarasından ${targetGoal.assetType === 'gold' ? formatGold(addVal) : formatCurrency(addVal)} "${targetGoal.title}" hedefine eklendi!`);
     }
 
     function renderAll() {
-      const selectedMonth = monthPicker.value;
-      const monthTx = transactions.filter(t => (t.date || '').startsWith(selectedMonth));
-      const realizedTx = monthTx.filter(t => !isFutureUnapprovedTx(t));
+      const selMonth = monthPicker.value;
+      const mTx = transactions.filter(t => (t.date || '').startsWith(selMonth));
+      const realizedTx = mTx.filter(t => !isFutureUnapprovedTx(t));
 
       const totalIncome = realizedTx.filter(t => t.type === 'income').reduce((s, t) => s + Number(t.amount || 0), 0);
       const totalExpense = realizedTx.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
       const netBalance = totalIncome - totalExpense;
       const savingsRate = totalIncome > 0 ? Math.max(0, Math.round((netBalance / totalIncome) * 100)) : 0;
 
-      document.getElementById('kpiIncome').textContent = formatCurrency(totalIncome);
-      document.getElementById('kpiExpense').textContent = formatCurrency(totalExpense);
+      const incEl = document.getElementById('kpiIncome');
+      const expEl = document.getElementById('kpiExpense');
       const balEl = document.getElementById('kpiBalance');
-      balEl.textContent = formatCurrency(netBalance);
-      balEl.className = `mt-3 text-2xl font-bold ${netBalance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
-      document.getElementById('kpiSavingsRate').textContent = `%${savingsRate}`;
+      const rateEl = document.getElementById('kpiSavingsRate');
+      const barEl = document.getElementById('kpiSavingsBar');
+
+      if (incEl) incEl.textContent = formatCurrency(totalIncome);
+      if (expEl) expEl.textContent = formatCurrency(totalExpense);
+      if (balEl) {
+        balEl.textContent = formatCurrency(netBalance);
+        balEl.className = `mt-3 text-2xl font-bold ${netBalance >= 0 ? 'text-emerald-600' : 'text-rose-600'}`;
+      }
+      if (rateEl) rateEl.textContent = `%${savingsRate}`;
       updateSurplusBanner(netBalance);
-      document.getElementById('kpiSavingsBar').style.width = `${Math.min(100, savingsRate)}%`;
+      if (barEl) barEl.style.width = `${Math.min(100, savingsRate)}%`;
 
       renderCategoryChart(realizedTx);
-      renderTrendChart(selectedMonth);
+      renderTrendChart(selMonth);
       renderBudgetLimits(realizedTx);
-      renderTable(monthTx);
+      renderTable(mTx);
       renderUpcomingPayments();
     }
 
@@ -2252,6 +2285,7 @@
       const canvas = document.getElementById('categoryChart');
       const noMsg = document.getElementById('noExpenseMsg');
       const legendEl = document.getElementById('categoryLegend');
+      if (!canvas || !noMsg || !legendEl) return;
       if (categoryChartInstance) categoryChartInstance.destroy();
 
       if (expenses.length === 0) {
@@ -2292,8 +2326,8 @@
       `).join('');
     }
 
-    function renderTrendChart(selectedMonth) {
-      const [y, m] = selectedMonth.split('-').map(Number);
+    function renderTrendChart(selMonth) {
+      const [y, m] = selMonth.split('-').map(Number);
       const labels = [], incomes = [], expenses = [];
       for (let i = 5; i >= 0; i--) {
         const d = new Date(y, m - 1 - i, 1);
@@ -2304,6 +2338,7 @@
         expenses.push(mTx.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0));
       }
       const ctx = document.getElementById('trendChart');
+      if (!ctx) return;
       if (trendChartInstance) trendChartInstance.destroy();
       if (typeof Chart !== 'undefined') {
         trendChartInstance = new Chart(ctx, {
@@ -2327,6 +2362,7 @@
 
     function renderBudgetLimits(monthTx) {
       const container = document.getElementById('budgetProgressList');
+      if (!container) return;
       container.innerHTML = EXPENSE_CATEGORIES.map(cat => {
         const catExpenses = monthTx.filter(t => t.type === 'expense' && t.category === cat.name);
         const spent = catExpenses.reduce((s, t) => s + Number(t.amount || 0), 0);
@@ -2361,9 +2397,9 @@
     }
 
     function renderTable(monthTx) {
-      const filterType = document.getElementById('filterType').value;
-      const filterPayment = document.getElementById('filterPayment').value;
-      const query = document.getElementById('searchInput').value.toLowerCase().trim();
+      const filterType = document.getElementById('filterType')?.value || 'all';
+      const filterPayment = document.getElementById('filterPayment')?.value || 'all';
+      const query = (document.getElementById('searchInput')?.value || '').toLowerCase().trim();
 
       const ccTotal = monthTx
         .filter(t => t.type === 'expense' && (t.paymentMethod || 'card') === 'card')
@@ -2379,6 +2415,7 @@
 
       const tbody = document.getElementById('txTableBody');
       const emptyMsg = document.getElementById('emptyTxMsg');
+      if (!tbody || !emptyMsg) return;
       if (filtered.length === 0) {
         tbody.innerHTML = '';
         emptyMsg.classList.remove('hidden');
@@ -2434,8 +2471,171 @@
       }).join('');
     }
 
-    renderUpcomingPayments();
-        initFirebase();
+    function getPendingFutureTransactions() {
+      const todayIso = getTodayIsoStr();
+      return transactions
+        .filter(t => t.type === 'expense' && (Boolean(t.isPending) || ((t.date || '') > todayIso && t.isPending !== false)))
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    }
+
+    async function markUpcomingPaid(txId) {
+      const targetTx = transactions.find(x => x.id === txId);
+      if (!targetTx) return;
+      if (!confirm(`"${targetTx.desc}" (${formatCurrency(targetTx.amount)}) ödemesini onaylayıp gerçekleşmiş gidere çevirmek istiyor musunuz?`)) return;
+
+      const todayIso = getTodayIsoStr();
+      const rawDate = targetTx.date || todayIso;
+      const settledDate = rawDate > todayIso ? todayIso : rawDate;
+
+      if (isOfflineMode) {
+        const i = transactions.findIndex(t => t.id === txId);
+        if (i > -1) {
+          transactions[i] = {
+            ...transactions[i],
+            isPending: false,
+            date: settledDate,
+            updatedAt: new Date().toISOString()
+          };
+        }
+        localStorage.setItem('evbutce_offline_tx', JSON.stringify(transactions));
+        renderAll();
+        return;
+      }
+
+      await db.collection('households').doc(currentHouseholdId).collection('transactions').doc(txId).update({
+        isPending: false,
+        date: settledDate,
+        updatedAt: new Date().toISOString()
+      });
+    }
+
+    function triggerBrowserReminder(urgentList) {
+      if (!('Notification' in window) || Notification.permission !== 'granted' || !urgentList.length) return;
+      const key = `${getTodayIsoStr()}_${urgentList.map(u => u.id).join(',')}`;
+      if (notifiedUpcomingKeys.has(key)) return;
+      notifiedUpcomingKeys.add(key);
+      const total = urgentList.reduce((s, u) => s + Number(u.amount || 0), 0);
+      new Notification('EvBütçe Pro — Yaklaşan Ödeme Hatırlatması', {
+        body: `${urgentList.length} ödeme vadesi geldi/yaklaştı (Toplam: ${formatCurrency(total)}).`
+      });
+    }
+
+    function requestReminderPermission() {
+      if (!('Notification' in window)) {
+        alert('Bu tarayıcı masaüstü/telefon bildirimi desteklemiyor; paneldeki renkli uyarılar aktif.');
+        return;
+      }
+      Notification.requestPermission().then((perm) => {
+        if (perm === 'granted') {
+          renderUpcomingPayments();
+          alert('Tarayıcı hatırlatıcı bildirimleri açıldı.');
+        } else {
+          alert('Bildirim izni verilmedi; yaklaşan ödemeler panelde görsel olarak uyarılmaya devam edecek.');
+        }
+      });
+    }
+
+    function renderUpcomingPayments() {
+      const listEl = document.getElementById('upcomingList');
+      const emptyEl = document.getElementById('emptyUpcomingMsg');
+      const countEl = document.getElementById('upcomingCountBadge');
+      const totalEl = document.getElementById('upcomingTotalAmount');
+      const bannerEl = document.getElementById('upcomingReminderBanner');
+      if (!listEl) return;
+
+      const sorted = getPendingFutureTransactions();
+      const total = sorted.reduce((s, u) => s + Number(u.amount || 0), 0);
+
+      if (countEl) countEl.textContent = String(sorted.length);
+      if (totalEl) totalEl.textContent = formatCurrency(total);
+
+      const urgentItems = sorted.filter(u => getDayDiffFromToday(u.date) <= 3);
+      if (bannerEl) {
+        if (urgentItems.length > 0) {
+          const overdueCount = urgentItems.filter(u => getDayDiffFromToday(u.date) < 0).length;
+          const todayCount = urgentItems.filter(u => getDayDiffFromToday(u.date) === 0).length;
+          const soonCount = urgentItems.filter(u => getDayDiffFromToday(u.date) > 0).length;
+          const summaryParts = [];
+          if (overdueCount > 0) summaryParts.push(`${overdueCount} gecikmiş`);
+          if (todayCount > 0) summaryParts.push(`${todayCount} bugün`);
+          if (soonCount > 0) summaryParts.push(`${soonCount} 3 gün içinde`);
+
+          const notifBtn = ('Notification' in window && Notification.permission !== 'granted')
+            ? `<button type="button" onclick="requestReminderPermission()" class="underline font-semibold text-rose-700 hover:text-rose-900 cursor-pointer">Bildirim İzni</button>`
+            : '';
+
+          bannerEl.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-rose-900">Vade Uyarısı: ${summaryParts.join(' · ')}</span>
+              ${notifBtn}
+            </div>
+            <p class="text-[11px] text-rose-800/80">Vadesi gelen ödemeleri onaylayarak giderlere işleyin.</p>
+          `;
+          bannerEl.classList.remove('hidden');
+          triggerBrowserReminder(urgentItems);
+        } else {
+          bannerEl.innerHTML = '';
+          bannerEl.classList.add('hidden');
+        }
+      }
+
+      if (sorted.length === 0) {
+        listEl.innerHTML = '';
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      if (emptyEl) emptyEl.classList.add('hidden');
+      listEl.innerHTML = sorted.map(u => {
+        const dateStr = u.date
+          ? new Date(u.date).toLocaleDateString('tr-TR', { day: '2-digit', month: 'short' })
+          : '-';
+        const diff = getDayDiffFromToday(u.date);
+
+        let statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80 tabular-nums">${diff} gün kaldı · ${dateStr}</span>`;
+        let cardTone = 'border-slate-200/90 bg-white hover:border-slate-300';
+
+        if (diff < 0) {
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200/80 tabular-nums">${Math.abs(diff)} gün gecikti · ${dateStr}</span>`;
+          cardTone = 'border-rose-200/90 bg-rose-50/25 hover:border-rose-300';
+        } else if (diff === 0) {
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/90 tabular-nums">Bugün son · ${dateStr}</span>`;
+          cardTone = 'border-amber-200/90 bg-amber-50/30 hover:border-amber-300';
+        } else if (diff <= 3) {
+          statusBadge = `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200/80 tabular-nums">${diff} gün kaldı · ${dateStr}</span>`;
+          cardTone = 'border-amber-200/80 bg-white hover:border-amber-300';
+        }
+
+        return `
+          <div class="p-3.5 rounded-xl border ${cardTone} transition space-y-2.5">
+            <div class="flex items-start justify-between gap-2.5">
+              <div class="min-w-0 space-y-1.5">
+                <div class="font-semibold text-xs text-slate-900 truncate">${u.desc}</div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${statusBadge}
+                  <span class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600">${u.category || 'Gider'}</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xs font-bold tabular-nums text-slate-900">${formatCurrency(u.amount)}</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${u.addedBy || 'Ortak'}</div>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+              <span class="text-[10px] font-medium text-slate-400">Planlı ödeme</span>
+              <button type="button" onclick="markUpcomingPaid('${u.id}')" class="px-2.5 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200/80 rounded-lg transition cursor-pointer">
+                ✓ Ödendi
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    fetchLiveRates();
+    renderAll();
+    initFirebase();
+
   </script>
 </body>
 </html>
